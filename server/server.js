@@ -11,6 +11,8 @@ const UserProfile = require('./models/UserProfile');
 const OutreachRecord = require('./models/OutreachRecord');
 const profileRoutes = require('./routes/profileRoutes');
 const matchRoutes = require('./routes/matchRoutes');
+const emailRoutes = require('./routes/emailRoutes');
+const outreachRoutes = require('./routes/outreachRoutes');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
@@ -20,6 +22,8 @@ app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 app.use('/api/profile', profileRoutes);
+app.use('/api/email', emailRoutes);
+app.use('/api/outreach', outreachRoutes);
 app.use('/api', matchRoutes);
 
 /**

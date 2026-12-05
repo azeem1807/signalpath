@@ -7,6 +7,7 @@ const { getDbStatus, readLocalStore, writeLocalStore } = require('../config/db')
 const UserProfile = require('../models/UserProfile');
 const Startup = require('../models/Startup');
 const Founder = require('../models/Founder');
+const OutreachRecord = require('../models/OutreachRecord');
 
 const SEED_FILE_PATH = path.join(__dirname, '..', 'data', 'startupsSeed.json');
 
@@ -357,6 +358,263 @@ async function findFounderByIdOrKey(identifier) {
   return { founder, startup, source: dataset.source };
 }
 
+const OUTREACH_STATUSES = ['draft', 'test_sent', 'sent', 'replied', 'follow_up', 'archived', 'failed'];
+
+function toValidObjectId(val) {
+  if (!val) return null;
+  const str = String(val);
+  return mongoose.Types.ObjectId.isValid(str) ? str : null;
+}
+
+function computeOutreachStatusCounts(records = []) {
+  const counts = { total: records.length };
+  for (const st of OUTREACH_STATUSES) {
+    counts[st] = 0;
+  }
+  for (const rec of records) {
+    const st = rec.status || 'draft';
+    counts[st] = (counts[st] || 0) + 1;
+  }
+  return counts;
+}
+
+function sanitizeOutreachPayload(payload = {}, isUpdate = false) {
+  const out = {};
+
+  if (!isUpdate || payload.userProfileId !== undefined) {
+    const uid = toValidObjectId(payload.userProfileId);
+    if (uid) out.userProfileId = uid;
+  }
+  if (!isUpdate || payload.startupId !== undefined) {
+    const sid = toValidObjectId(payload.startupId);
+    if (sid) out.startupId = sid;
+  }
+  if (!isUpdate || payload.founderId !== undefined) {
+    const fid = toValidObjectId(payload.founderId);
+    if (fid) out.founderId = fid;
+  }
+
+  const stringFields = [
+    'startupSlug',
+    'founderSlug',
+    'startupName',
+    'founderName',
+    'recipientEmail',
+    'testSentTo',
+    'testRedirectEmail',
+    'tone',
+    'generatorMode',
+    'subject',
+    'body',
+    'notes',
+  ];
+
+  for (const key of stringFields) {
+    if (payload[key] !== undefined) {
+      let val = String(payload[key] || '').trim();
+      if (['startupSlug', 'founderSlug', 'recipientEmail', 'testSentTo', 'testRedirectEmail'].includes(key)) {
+        val = val.toLowerCase();
+      }
+      out[key] = val;
+    }
+  }
+
+  if (payload.matchScore !== undefined) {
+    const num = Number(payload.matchScore);
+    if (Number.isFinite(num)) {
+      out.matchScore = Math.max(0, Math.min(100, Math.round(num)));
+    }
+  }
+  if (payload.matchReasons !== undefined) {
+    out.matchReasons = normalizeStringArray(payload.matchReasons);
+  }
+  if (payload.groundedFacts !== undefined) {
+    out.groundedFacts = normalizeStringArray(payload.groundedFacts);
+  }
+  if (payload.citedFacts !== undefined && Array.isArray(payload.citedFacts)) {
+    out.citedFacts = payload.citedFacts
+      .filter((item) => item && item.claim && item.sourceUrl)
+      .map((item) => ({
+        claim: String(item.claim).trim(),
+        sourceUrl: String(item.sourceUrl).trim(),
+      }));
+  }
+  if (payload.status !== undefined) {
+    const st = String(payload.status).trim().toLowerCase();
+    if (OUTREACH_STATUSES.includes(st)) {
+      out.status = st;
+    } else {
+      const err = new Error(`Invalid status "${payload.status}". Allowed: ${OUTREACH_STATUSES.join(', ')}.`);
+      err.statusCode = 400;
+      throw err;
+    }
+  }
+  if (payload.sentAt !== undefined) {
+    out.sentAt = payload.sentAt ? new Date(payload.sentAt).toISOString() : null;
+  }
+
+  return out;
+}
+
+/**
+ * Lists outreach records (optionally filtered by status), sorted descending by updatedAt,
+ * along with aggregate status counts.
+ * @param {{ status?: string }} filter
+ * @returns {Promise<{ records: Array, counts: object, storageMode: string }>}
+ */
+async function listOutreach({ status } = {}) {
+  const dbStatus = getDbStatus();
+  const normalizedStatus = status ? String(status).trim().toLowerCase() : '';
+
+  if (dbStatus.mode === 'mongodb') {
+    const allRecords = await OutreachRecord.find().sort({ updatedAt: -1 }).lean();
+    const counts = computeOutreachStatusCounts(allRecords);
+    const records = normalizedStatus
+      ? allRecords.filter((r) => String(r.status || '').toLowerCase() === normalizedStatus)
+      : allRecords;
+    return { records, counts, storageMode: dbStatus.mode };
+  }
+
+  const store = readLocalStore();
+  const allRecords = [...(store.outreachRecords || [])].sort(
+    (a, b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0)
+  );
+  const counts = computeOutreachStatusCounts(allRecords);
+  const records = normalizedStatus
+    ? allRecords.filter((r) => String(r.status || '').toLowerCase() === normalizedStatus)
+    : allRecords;
+
+  return { records, counts, storageMode: dbStatus.mode };
+}
+
+/**
+ * Creates a new outreach record in MongoDB or localDb.json.
+ * @param {object} payload
+ * @returns {Promise<{ record: object, storageMode: string }>}
+ */
+async function createOutreach(payload = {}) {
+  const dbStatus = getDbStatus();
+  const data = sanitizeOutreachPayload(payload, false);
+
+  if (!data.subject || !data.body) {
+    const err = new Error('Both subject and body are required to save an outreach record.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (dbStatus.mode === 'mongodb') {
+    const created = await OutreachRecord.create({
+      status: 'draft',
+      ...data,
+    });
+    return { record: created.toObject(), storageMode: dbStatus.mode };
+  }
+
+  const store = readLocalStore();
+  const now = new Date().toISOString();
+  const record = {
+    _id: crypto.randomBytes(12).toString('hex'),
+    userProfileId: null,
+    startupId: null,
+    founderId: null,
+    startupSlug: '',
+    founderSlug: '',
+    startupName: '',
+    founderName: '',
+    recipientEmail: '',
+    testSentTo: '',
+    testRedirectEmail: '',
+    tone: 'builder',
+    generatorMode: 'deterministic',
+    matchScore: 0,
+    matchReasons: [],
+    groundedFacts: [],
+    citedFacts: [],
+    status: 'draft',
+    sentAt: null,
+    notes: '',
+    ...data,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const outreachRecords = [record, ...(store.outreachRecords || [])];
+  writeLocalStore({ ...store, outreachRecords });
+  return { record, storageMode: dbStatus.mode };
+}
+
+/**
+ * Updates an existing outreach record by _id.
+ * @param {string} id
+ * @param {object} updates
+ * @returns {Promise<{ record: object|null, storageMode: string }>}
+ */
+async function updateOutreach(id, updates = {}) {
+  const dbStatus = getDbStatus();
+  const cleanUpdates = sanitizeOutreachPayload(updates, true);
+  const rawId = String(id || '').trim();
+
+  if (!rawId) {
+    return { record: null, storageMode: dbStatus.mode };
+  }
+
+  if (dbStatus.mode === 'mongodb') {
+    if (!mongoose.Types.ObjectId.isValid(rawId)) {
+      return { record: null, storageMode: dbStatus.mode };
+    }
+    const updated = await OutreachRecord.findByIdAndUpdate(
+      rawId,
+      { $set: cleanUpdates },
+      { new: true, runValidators: true }
+    ).lean();
+    return { record: updated, storageMode: dbStatus.mode };
+  }
+
+  const store = readLocalStore();
+  const records = [...(store.outreachRecords || [])];
+  const idx = records.findIndex((r) => String(r._id) === rawId);
+  if (idx === -1) {
+    return { record: null, storageMode: dbStatus.mode };
+  }
+
+  const updated = {
+    ...records[idx],
+    ...cleanUpdates,
+    updatedAt: new Date().toISOString(),
+  };
+  records[idx] = updated;
+  writeLocalStore({ ...store, outreachRecords: records });
+  return { record: updated, storageMode: dbStatus.mode };
+}
+
+/**
+ * Deletes an outreach record by _id.
+ * @param {string} id
+ * @returns {Promise<{ deleted: boolean, storageMode: string }>}
+ */
+async function deleteOutreach(id) {
+  const dbStatus = getDbStatus();
+  const rawId = String(id || '').trim();
+  if (!rawId) return { deleted: false, storageMode: dbStatus.mode };
+
+  if (dbStatus.mode === 'mongodb') {
+    if (!mongoose.Types.ObjectId.isValid(rawId)) {
+      return { deleted: false, storageMode: dbStatus.mode };
+    }
+    const res = await OutreachRecord.findByIdAndDelete(rawId).lean();
+    return { deleted: Boolean(res), storageMode: dbStatus.mode };
+  }
+
+  const store = readLocalStore();
+  const records = store.outreachRecords || [];
+  const nextRecords = records.filter((r) => String(r._id) !== rawId);
+  if (nextRecords.length === records.length) {
+    return { deleted: false, storageMode: dbStatus.mode };
+  }
+  writeLocalStore({ ...store, outreachRecords: nextRecords });
+  return { deleted: true, storageMode: dbStatus.mode };
+}
+
 module.exports = {
   getDefaultProfile,
   normalizeStringArray,
@@ -367,5 +625,10 @@ module.exports = {
   saveActiveProfile,
   getAllStartupsAndFounders,
   findFounderByIdOrKey,
+  listOutreach,
+  createOutreach,
+  updateOutreach,
+  deleteOutreach,
+  OUTREACH_STATUSES,
 };
 
