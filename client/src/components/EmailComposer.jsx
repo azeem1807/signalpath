@@ -64,7 +64,6 @@ export default function EmailComposer({
   const [sendResult, setSendResult] = useState(null);
   const [showMobilePreview, setShowMobilePreview] = useState(false);
 
-  // Sync default recipient email from profile unless user manually edited it
   useEffect(() => {
     if (!recipientTouched && profile && profile.testRecipientEmail) {
       setTestRecipientEmail(profile.testRecipientEmail);
@@ -95,7 +94,6 @@ export default function EmailComposer({
     [founderId, tone]
   );
 
-  // Reset or apply initialDraft when founder changes
   useEffect(() => {
     if (initialDraft) {
       setTone(initialDraft.tone || 'builder');
@@ -122,7 +120,6 @@ export default function EmailComposer({
       setBody('');
       setGroundedFacts([]);
     }
-    // Intentionally trigger when switching founders or explicit initialDraft
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [founderId, initialDraft]);
 
@@ -217,14 +214,14 @@ export default function EmailComposer({
   const withinLimit = wordCount > 0 && wordCount < 150;
 
   return (
-    <section className="sp-card p-6 space-y-5" aria-label="Email Composer">
+    <section className="sp-card space-y-5 p-6" aria-label="Email Composer">
       {/* Header & Tone Selector */}
-      <div className="flex flex-col gap-3 border-b border-[#E2E8F0] pb-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="sp-border flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-base font-semibold text-[#0F172A]">
+          <h2 className="sp-text text-base font-semibold">
             Fact-Grounded Cold Email Studio
           </h2>
-          <p className="mt-0.5 text-xs text-[#475569]">
+          <p className="sp-text-secondary mt-0.5 text-xs">
             Drafted strictly from your profile, {startup?.name || 'startup'} details, and match signals.
           </p>
         </div>
@@ -245,16 +242,16 @@ export default function EmailComposer({
       </div>
 
       {/* Safety Banner */}
-      <div className="flex items-start gap-2.5 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-2.5">
-        <ShieldCheck className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#B45309]" />
-        <p className="text-xs font-medium leading-relaxed text-[#B45309]">
+      <div className="sp-badge-warning flex items-start gap-2.5 rounded-xl px-3.5 py-2.5">
+        <ShieldCheck className="mt-0.5 h-4.5 w-4.5 shrink-0" />
+        <p className="text-xs font-medium leading-relaxed">
           Safe test mode only — real founders are never emailed during this assignment.
         </p>
       </div>
 
       {/* Tone Switcher */}
       <div>
-        <span className="block text-xs font-semibold uppercase tracking-wide text-[#64748B]">
+        <span className="sp-text-muted block text-xs font-semibold uppercase tracking-wide">
           Tone
         </span>
         <div className="mt-2 flex flex-wrap gap-2">
@@ -266,10 +263,8 @@ export default function EmailComposer({
                 type="button"
                 disabled={generating}
                 onClick={() => handleToneClick(item.id)}
-                className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                  active
-                    ? 'border-[#4F46E5] bg-indigo-50 text-[#4F46E5]'
-                    : 'border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
+                className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-all cursor-pointer ${
+                  active ? 'sp-nav-active border-transparent' : 'sp-btn-secondary'
                 }`}
               >
                 {item.label}
@@ -289,11 +284,12 @@ export default function EmailComposer({
 
       {/* Editor & Live Preview */}
       <div className="flex items-center justify-between lg:hidden">
-        <span className="text-xs font-medium text-[#64748B]">Draft Editor</span>
+        <span className="sp-text-muted text-xs font-medium">Draft Editor</span>
         <button
           type="button"
           onClick={() => setShowMobilePreview((v) => !v)}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4F46E5] cursor-pointer"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+          style={{ color: 'var(--sp-accent-solid)' }}
         >
           {showMobilePreview ? (
             <>
@@ -313,7 +309,7 @@ export default function EmailComposer({
         {/* Editable Inputs */}
         <div className={`space-y-3.5 ${showMobilePreview ? 'hidden lg:block' : 'block'}`}>
           <div>
-            <label htmlFor="email-subject" className="block text-xs font-medium text-[#0F172A]">
+            <label htmlFor="email-subject" className="sp-text block text-xs font-medium">
               Subject Line
             </label>
             <input
@@ -328,17 +324,19 @@ export default function EmailComposer({
 
           <div>
             <div className="flex items-center justify-between gap-2">
-              <label htmlFor="email-body" className="block text-xs font-medium text-[#0F172A]">
+              <label htmlFor="email-body" className="sp-text block text-xs font-medium">
                 Email Body
               </label>
               <span
-                className={`font-mono text-[11px] font-medium ${
-                  wordCount === 0
-                    ? 'text-[#64748B]'
-                    : withinLimit
-                      ? 'text-[#0F766E]'
-                      : 'text-[#B45309]'
-                }`}
+                className="font-mono text-[11px] font-medium"
+                style={{
+                  color:
+                    wordCount === 0
+                      ? 'var(--sp-text-muted)'
+                      : withinLimit
+                        ? 'var(--sp-accent-soft-text)'
+                        : 'var(--sp-warning-text)',
+                }}
               >
                 {wordCount} words {wordCount > 0 ? '(target <150)' : ''}
               </span>
@@ -356,37 +354,40 @@ export default function EmailComposer({
 
         {/* Live Formatted Preview */}
         <div
-          className={`flex flex-col rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 ${
+          className={`sp-surface-alt sp-border flex flex-col rounded-xl border p-4 ${
             showMobilePreview ? 'block' : 'hidden lg:flex'
           }`}
         >
-          <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2.5">
-            <span className="text-xs font-semibold uppercase tracking-wide text-[#64748B]">
+          <div className="sp-border flex items-center justify-between border-b pb-2.5">
+            <span className="sp-text-muted text-xs font-semibold uppercase tracking-wide">
               Live Email Preview
             </span>
-            <span className="font-mono text-[11px] text-[#64748B]">
+            <span className="sp-text-muted font-mono text-[11px]">
               mode: {generatorMode}
             </span>
           </div>
 
-          <div className="mt-3 space-y-2 text-xs text-[#64748B]">
+          <div className="sp-text-muted mt-3 space-y-2 text-xs">
             <div>
-              <span className="font-semibold text-[#475569]">To:</span>{' '}
-              <span className="font-mono text-[#0F172A]">
+              <span className="sp-text-secondary font-semibold">To:</span>{' '}
+              <span className="sp-text font-mono">
                 {testRecipientEmail.trim() || '(no test recipient set)'}
               </span>
             </div>
             <div>
-              <span className="font-semibold text-[#475569]">Subject:</span>{' '}
-              <span className="font-medium text-[#0F172A]">
+              <span className="sp-text-secondary font-semibold">Subject:</span>{' '}
+              <span className="sp-text font-medium">
                 {subject.trim() || '(empty subject)'}
               </span>
             </div>
           </div>
 
-          <div className="mt-3 flex-1 rounded-lg border border-[#E2E8F0] bg-white p-3.5 text-sm leading-relaxed whitespace-pre-wrap text-[#0F172A]">
+          <div
+            className="sp-border sp-text mt-3 flex-1 rounded-lg border p-3.5 text-sm leading-relaxed whitespace-pre-wrap"
+            style={{ backgroundColor: 'var(--sp-surface)' }}
+          >
             {body.trim() || (
-              <span className="text-xs text-[#64748B]">
+              <span className="sp-text-muted text-xs">
                 Your formatted cold email preview will appear here once generated or typed.
               </span>
             )}
@@ -397,7 +398,7 @@ export default function EmailComposer({
       {/* Grounded Facts Used */}
       {groundedFacts.length > 0 && (
         <div className="space-y-2">
-          <span className="block text-xs font-semibold uppercase tracking-wide text-[#64748B]">
+          <span className="sp-text-muted block text-xs font-semibold uppercase tracking-wide">
             Grounded Facts Used
           </span>
           <div className="flex flex-wrap gap-1.5">
@@ -414,11 +415,11 @@ export default function EmailComposer({
       )}
 
       {/* Safe Test Recipient & Action Buttons */}
-      <div className="border-t border-[#E2E8F0] pt-4 space-y-4">
+      <div className="sp-border space-y-4 border-t pt-4">
         <div>
           <label
             htmlFor="composer-test-recipient"
-            className="block text-xs font-medium text-[#0F172A]"
+            className="sp-text block text-xs font-medium"
           >
             Test Recipient Email
           </label>
@@ -434,7 +435,7 @@ export default function EmailComposer({
             className="sp-input mt-1 max-w-md"
           />
           {!profile?.testRecipientEmail && (
-            <p className="mt-1 text-xs text-[#64748B]">
+            <p className="sp-text-muted mt-1 text-xs">
               No default test recipient saved in My Profile yet — enter your personal test email above.
             </p>
           )}
@@ -465,7 +466,7 @@ export default function EmailComposer({
         {saveNotice && (
           <div
             role="status"
-            className="flex items-center gap-2 rounded-xl border border-[#CCFBF1] bg-[#F0FDFA] px-3.5 py-2.5 text-xs font-medium text-[#0F766E]"
+            className="sp-badge-positive flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-xs font-medium"
           >
             <CheckCircle2 className="h-4 w-4 shrink-0" />
             <span>{saveNotice}</span>
@@ -475,22 +476,21 @@ export default function EmailComposer({
         {sendResult && (
           <div
             role="status"
-            className="rounded-xl border border-[#CCFBF1] bg-[#F0FDFA] p-3.5 text-xs text-[#0F172A] space-y-1"
+            className="sp-badge-positive space-y-1 rounded-xl p-3.5 text-xs"
           >
-            <div className="flex items-center gap-2 font-semibold text-[#0F766E]">
+            <div className="flex items-center gap-2 font-semibold">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
-              <span>
-                Test email processed ({sendResult.mode})
-              </span>
+              <span>Test email processed ({sendResult.mode})</span>
             </div>
-            <p className="text-[#475569]">
-              Delivered to <span className="font-mono font-medium text-[#0F172A]">{sendResult.deliveredTo}</span> at{' '}
+            <p className="sp-text-secondary">
+              Delivered to{' '}
+              <span className="sp-text font-mono font-medium">{sendResult.deliveredTo}</span> at{' '}
               <span className="font-mono">
                 {sendResult.sentAt ? new Date(sendResult.sentAt).toLocaleString() : 'just now'}
               </span>
               .
             </p>
-            {sendResult.note && <p className="text-[#0F766E]">{sendResult.note}</p>}
+            {sendResult.note && <p>{sendResult.note}</p>}
           </div>
         )}
       </div>

@@ -13,6 +13,7 @@ const profileRoutes = require('./routes/profileRoutes');
 const matchRoutes = require('./routes/matchRoutes');
 const emailRoutes = require('./routes/emailRoutes');
 const outreachRoutes = require('./routes/outreachRoutes');
+const startupRoutes = require('./routes/startupRoutes');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
@@ -24,6 +25,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use('/api/profile', profileRoutes);
 app.use('/api/email', emailRoutes);
 app.use('/api/outreach', outreachRoutes);
+app.use('/api/startups', startupRoutes);
 app.use('/api', matchRoutes);
 
 /**
@@ -60,9 +62,12 @@ app.get('/api/health', async (req, res) => {
       status: 'ok',
       service: 'signalpath-server',
       storageMode: dbStatus.mode,
+      dbConnected: Boolean(dbStatus.dbConnected),
       database: {
         connected: dbStatus.connected,
+        dbConnected: Boolean(dbStatus.dbConnected),
         mode: dbStatus.mode,
+        mongoHost: dbStatus.mongoHost,
         reason: dbStatus.reason,
       },
       counts,

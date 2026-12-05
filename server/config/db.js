@@ -15,6 +15,7 @@ const DEFAULT_STORE = {
 let dbState = {
   mode: 'uninitialized',
   connected: false,
+  dbConnected: false,
   reason: null,
   mongoHost: null,
   localDbPath: LOCAL_DB_PATH,
@@ -92,6 +93,7 @@ async function connectDB() {
     dbState = {
       mode: 'json',
       connected: true,
+      dbConnected: false,
       reason: 'USE_JSON_FALLBACK=true',
       mongoHost: null,
       localDbPath: LOCAL_DB_PATH,
@@ -107,6 +109,7 @@ async function connectDB() {
     dbState = {
       mode: 'mongodb',
       connected: true,
+      dbConnected: true,
       reason: 'Connected to MongoDB',
       mongoHost: conn.connection.host,
       localDbPath: LOCAL_DB_PATH,
@@ -118,6 +121,7 @@ async function connectDB() {
     dbState = {
       mode: 'json',
       connected: true,
+      dbConnected: false,
       reason: `MongoDB unreachable (${err.message}); fell back to local JSON storage`,
       mongoHost: null,
       localDbPath: LOCAL_DB_PATH,

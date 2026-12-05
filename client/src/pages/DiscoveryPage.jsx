@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search,
   RotateCcw,
@@ -8,8 +8,13 @@ import {
   Cpu,
   Compass,
   SlidersHorizontal,
+  FileSpreadsheet,
+  Upload,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
-import { fetchMatches, fetchOutreach } from '../api/client';
+import { fetchMatches, fetchOutreach, importExcelSheet } from '../api/client';
 import StartupCard from '../components/StartupCard';
 import {
   EmptyState,
@@ -17,21 +22,19 @@ import {
   LoadingSkeletonGrid,
 } from '../components/StateViews';
 
-const SECTORS = [
-  { label: 'All Sectors', value: '' },
-  { label: 'AI/DevTools', value: 'AI/DevTools' },
-  { label: 'B2B SaaS', value: 'B2B SaaS' },
-  { label: 'Fintech/Infra', value: 'Fintech/Infra' },
-  { label: 'Consumer/Health/EdTech', value: 'Consumer/Health/EdTech' },
+const BASE_SECTORS = [
+  'AI/DevTools',
+  'B2B SaaS',
+  'Fintech/Infra',
+  'Consumer/Health/EdTech',
 ];
 
-const STAGES = [
-  { label: 'All Stages', value: '' },
-  { label: 'Series A', value: 'Series A' },
-  { label: 'Series B', value: 'Series B' },
-  { label: 'Series C', value: 'Series C' },
-  { label: 'Growth / Late Stage', value: 'Growth' },
-  { label: 'Bootstrapped / Profitable', value: 'Bootstrapped' },
+const BASE_STAGES = [
+  'Series A',
+  'Series B',
+  'Series C',
+  'Growth / Late Stage',
+  'Bootstrapped / Profitable',
 ];
 
 const MIN_SCORES = [
@@ -55,10 +58,24 @@ export default function DiscoveryPage({
   const [minScore, setMinScore] = useState(0);
 
   const [matches, setMatches] = useState([]);
+  const [allMatches, setAllMatches] = useState([]);
   const [totalFounders, setTotalFounders] = useState(0);
   const [outreachTotal, setOutreachTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  // Excel import state
+  const [showImportPanel, setShowImportPanel] = useState(false);
+  const [excelFile, setExcelFile] = useState(null);
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState('');
+  const [importResult, setImportResult] = useState(null);
+  const excelInputRef = useRef(null);
+  const onMatchesLoadedRef = useRef(onMatchesLoaded);
+
+  useEffect(() => {
+    onMatchesLoadedRef.current = onMatchesLoaded;
+  }, [onMatchesLoaded]);
 
   const loadMatches = useCallback(async () => {
     setLoading(true);
@@ -80,17 +97,17 @@ export default function DiscoveryPage({
       if (outreachRes && outreachRes.counts) {
         setOutreachTotal(outreachRes.counts.total ?? (outreachRes.records || []).length);
       }
-      if (onMatchesLoaded && !search && !category && !stage && minScore === 0) {
-        onMatchesLoaded(loadedMatches);
+      if (!search && !category && !stage && minScore === 0) {
+        setAllMatches(loadedMatches);
+        if (onMatchesLoadedRef.current) onMatchesLoadedRef.current(loadedMatches);
       }
     } catch (err) {
       setError(err.message || 'Unable to load ranked startup matches.');
     } finally {
       setLoading(false);
     }
-  }, [search, category, stage, minScore, onMatchesLoaded]);
+  }, [search, category, stage, minScore]);
 
-  // Debounce search/filter fetches
   useEffect(() => {
     const timer = setTimeout(() => {
       loadMatches();
@@ -98,11 +115,49 @@ export default function DiscoveryPage({
     return () => clearTimeout(timer);
   }, [loadMatches, outreachRefreshKey]);
 
+  const sectorOptions = useMemo(() => {
+    const dynamic = allMatches
+      .map((m) => m.startup && m.startup.category)
+      .filter(Boolean);
+    return Array.from(new Set([...BASE_SECTORS, ...dynamic]));
+  }, [allMatches]);
+
+  const stageOptions = useMemo(() => {
+    const dynamic = allMatches
+      .map((m) => m.startup && m.startup.stage)
+      .filter(Boolean);
+    return Array.from(new Set([...BASE_STAGES, ...dynamic]));
+  }, [allMatches]);
+
   const handleReset = () => {
     setSearch('');
     setCategory('');
     setStage('');
     setMinScore(0);
+  };
+
+  const handleImportExcel = async (e) => {
+    e.preventDefault();
+    setImportError('');
+    setImportResult(null);
+
+    if (!excelFile) {
+      setImportError('Please select an .xlsx, .xls, or .csv spreadsheet first.');
+      return;
+    }
+
+    setImporting(true);
+    try {
+      const res = await importExcelSheet(excelFile);
+      setImportResult(res);
+      setExcelFile(null);
+      if (excelInputRef.current) excelInputRef.current.value = '';
+      await loadMatches();
+    } catch (err) {
+      setImportError(err.message || 'Failed to import Excel sheet.');
+    } finally {
+      setImporting(false);
+    }
   };
 
   const hasActiveFilters = Boolean(search || category || stage || minScore > 0);
@@ -114,68 +169,153 @@ export default function DiscoveryPage({
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[#0F172A]">
+          <h1 className="sp-text text-2xl font-semibold tracking-tight">
             Discover &amp; Matches
           </h1>
-          <p className="mt-1 text-sm text-[#475569]">
-            Curated Indian startups &amp; founders ranked transparently against your candidate profile.
+          <p className="sp-text-secondary mt-1 text-sm">
+            Curated &amp; imported Indian startups and founders ranked transparently against your profile.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onNavigateProfile}
-          className="sp-btn-secondary self-start"
-        >
-          Edit Profile ({activeSkillsCount} skills)
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start">
+          <button
+            type="button"
+            onClick={() => setShowImportPanel((v) => !v)}
+            className="sp-btn-secondary text-xs"
+          >
+            <FileSpreadsheet className="h-4 w-4" style={{ color: 'var(--sp-accent-solid)' }} />
+            Import Excel (.xlsx / .csv)
+            {showImportPanel ? (
+              <ChevronUp className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={onNavigateProfile}
+            className="sp-btn-secondary text-xs"
+          >
+            Edit Profile ({activeSkillsCount} skills)
+          </button>
+        </div>
       </div>
+
+      {/* Expandable Excel Sheet Importer Card */}
+      {showImportPanel && (
+        <section className="sp-card p-5 space-y-4">
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="sp-text text-sm font-semibold">
+                Import Startups &amp; Founders from Excel / CSV
+              </h2>
+              <p className="sp-text-secondary mt-0.5 text-xs">
+                Upload an <span className="font-mono">.xlsx</span>, <span className="font-mono">.xls</span>, or{' '}
+                <span className="font-mono">.csv</span> file. Columns like Startup, Founder, Role, Sector, Stage, Location, Website, Email, Source, Notes, and Focus are mapped automatically without fabricating missing data.
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleImportExcel} className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <label className="sp-surface-alt sp-border flex flex-1 cursor-pointer items-center gap-3 rounded-xl border border-dashed px-4 py-3 text-xs">
+              <Upload className="h-4 w-4 shrink-0" style={{ color: 'var(--sp-accent-solid)' }} />
+              <span className="sp-text truncate font-medium">
+                {excelFile ? `${excelFile.name} (${(excelFile.size / 1024).toFixed(1)} KB)` : 'Choose .xlsx, .xls, or .csv spreadsheet...'}
+              </span>
+              <input
+                ref={excelInputRef}
+                type="file"
+                accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"
+                onChange={(e) => {
+                  setExcelFile(e.target.files && e.target.files[0] ? e.target.files[0] : null);
+                  setImportError('');
+                }}
+                className="hidden"
+              />
+            </label>
+
+            <button
+              type="submit"
+              disabled={importing}
+              className="sp-btn-primary shrink-0 text-xs"
+            >
+              <FileSpreadsheet className="h-4 w-4" />
+              {importing ? 'Importing…' : 'Upload & Merge Sheet'}
+            </button>
+          </form>
+
+          {importError && (
+            <ErrorBanner
+              title="Spreadsheet import error"
+              message={importError}
+              onDismiss={() => setImportError('')}
+            />
+          )}
+
+          {importResult && (
+            <div role="status" className="sp-badge-positive flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-3 text-xs font-medium">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>
+                  Imported {importResult.importedStartups} startups &amp; {importResult.importedFounders} founders into {importResult.storageMode}.
+                </span>
+              </div>
+              <span className="font-mono">
+                Total: {importResult.totalStartups} startups / {importResult.totalFounders} founders
+              </span>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Top KPI Summary Strip */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="sp-card p-4">
-          <div className="flex items-center justify-between text-xs font-medium text-[#64748B]">
+          <div className="sp-text-muted flex items-center justify-between text-xs font-medium">
             <span>Ranked Founders</span>
-            <Users className="h-4 w-4 text-[#4F46E5]" />
+            <Users className="h-4 w-4" style={{ color: 'var(--sp-accent-solid)' }} />
           </div>
           <div className="mt-2 flex items-baseline gap-1.5">
-            <span className="font-mono text-2xl font-semibold text-[#0F172A]">
+            <span className="sp-text font-mono text-2xl font-semibold">
               {matches.length}
             </span>
             {hasActiveFilters && totalFounders > 0 && (
-              <span className="font-mono text-xs text-[#64748B]">/ {totalFounders}</span>
+              <span className="sp-text-muted font-mono text-xs">/ {totalFounders}</span>
             )}
           </div>
         </div>
 
         <div className="sp-card p-4">
-          <div className="flex items-center justify-between text-xs font-medium text-[#64748B]">
+          <div className="sp-text-muted flex items-center justify-between text-xs font-medium">
             <span>Top Match Score</span>
-            <Award className="h-4 w-4 text-[#0F766E]" />
+            <Award className="h-4 w-4" style={{ color: 'var(--sp-accent-soft-text)' }} />
           </div>
           <div className="mt-2 flex items-baseline gap-1">
-            <span className="font-mono text-2xl font-semibold text-[#0F766E]">
+            <span
+              className="font-mono text-2xl font-semibold"
+              style={{ color: 'var(--sp-accent-soft-text)' }}
+            >
               {topMatchScore}
             </span>
-            <span className="font-mono text-xs text-[#64748B]">/ 100</span>
+            <span className="sp-text-muted font-mono text-xs">/ 100</span>
           </div>
         </div>
 
         <div className="sp-card p-4">
-          <div className="flex items-center justify-between text-xs font-medium text-[#64748B]">
+          <div className="sp-text-muted flex items-center justify-between text-xs font-medium">
             <span>Drafted &amp; Test Emails</span>
-            <Send className="h-4 w-4 text-[#B45309]" />
+            <Send className="h-4 w-4" style={{ color: 'var(--sp-warning-text)' }} />
           </div>
-          <div className="mt-2 font-mono text-2xl font-semibold text-[#0F172A]">
+          <div className="sp-text mt-2 font-mono text-2xl font-semibold">
             {outreachTotal}
           </div>
         </div>
 
         <div className="sp-card p-4">
-          <div className="flex items-center justify-between text-xs font-medium text-[#64748B]">
+          <div className="sp-text-muted flex items-center justify-between text-xs font-medium">
             <span>Active Profile Skills</span>
-            <Cpu className="h-4 w-4 text-[#4F46E5]" />
+            <Cpu className="h-4 w-4" style={{ color: 'var(--sp-accent-solid)' }} />
           </div>
-          <div className="mt-2 font-mono text-2xl font-semibold text-[#0F172A]">
+          <div className="sp-text mt-2 font-mono text-2xl font-semibold">
             {activeSkillsCount}
           </div>
         </div>
@@ -185,7 +325,7 @@ export default function DiscoveryPage({
       <section className="sp-card p-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
+            <Search className="sp-text-muted pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
             <input
               type="search"
               value={search}
@@ -203,9 +343,10 @@ export default function DiscoveryPage({
               aria-label="Filter by sector"
               className="sp-input lg:w-44"
             >
-              {SECTORS.map((item) => (
-                <option key={item.label} value={item.value}>
-                  {item.label}
+              <option value="">All Sectors</option>
+              {sectorOptions.map((sec) => (
+                <option key={sec} value={sec}>
+                  {sec}
                 </option>
               ))}
             </select>
@@ -216,15 +357,16 @@ export default function DiscoveryPage({
               aria-label="Filter by stage"
               className="sp-input lg:w-44"
             >
-              {STAGES.map((item) => (
-                <option key={item.label} value={item.value}>
-                  {item.label}
+              <option value="">All Stages</option>
+              {stageOptions.map((st) => (
+                <option key={st} value={st}>
+                  {st}
                 </option>
               ))}
             </select>
 
             <div className="flex items-center gap-2">
-              <SlidersHorizontal className="hidden h-4 w-4 shrink-0 text-[#64748B] lg:block" />
+              <SlidersHorizontal className="sp-text-muted hidden h-4 w-4 shrink-0 lg:block" />
               <select
                 value={minScore}
                 onChange={(e) => setMinScore(Number(e.target.value))}
@@ -262,7 +404,7 @@ export default function DiscoveryPage({
         />
       )}
 
-      {loading ? (
+      {loading && matches.length === 0 ? (
         <LoadingSkeletonGrid count={6} />
       ) : matches.length === 0 ? (
         <EmptyState
@@ -283,9 +425,13 @@ export default function DiscoveryPage({
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {matches.map((item) => (
+          {matches.map((item, idx) => (
             <StartupCard
-              key={item.founder.slug || item.founder._id}
+              key={
+                item.founder?._id ||
+                item.founder?.slug ||
+                `${item.startup?.slug || 'startup'}-${item.founder?.name || idx}`
+              }
               startup={item.startup}
               founder={item.founder}
               score={item.score}
@@ -299,4 +445,3 @@ export default function DiscoveryPage({
     </div>
   );
 }
-

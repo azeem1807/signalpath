@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Menu, Sparkles } from 'lucide-react';
+import { Menu, Sparkles, Sun, Moon, Database } from 'lucide-react';
 import {
   fetchHealth,
   fetchMatches,
@@ -13,11 +13,25 @@ import FounderDetailPage from './pages/FounderDetailPage';
 import OutreachPage from './pages/OutreachPage';
 import ProfilePage from './pages/ProfilePage';
 
+const THEME_STORAGE_KEY = 'signalpath-theme';
+
+function getInitialTheme() {
+  try {
+    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === 'dark' || saved === 'light') return saved;
+  } catch {
+    // Ignore storage access issues
+  }
+  return 'light';
+}
+
 export default function App() {
+  const [theme, setTheme] = useState(getInitialTheme);
   const [activeTab, setActiveTab] = useState('discover');
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const [profile, setProfile] = useState(null);
+  const [dbConnected, setDbConnected] = useState(false);
   const [storageMode, setStorageMode] = useState('');
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileError, setProfileError] = useState('');
@@ -29,12 +43,27 @@ export default function App() {
   const [savedOutreach, setSavedOutreach] = useState([]);
   const [outreachRefreshKey, setOutreachRefreshKey] = useState(0);
 
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('dark', theme === 'dark');
+    root.setAttribute('data-theme', theme);
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage access issues
+    }
+  }, [theme]);
+
+  const toggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
+
   const refreshSavedOutreach = useCallback(async () => {
     try {
       const res = await fetchOutreach();
       setSavedOutreach(res.records || []);
     } catch {
-      // Non-fatal background sync for draft pre-loading
+      // Non-fatal background sync
     }
   }, []);
 
@@ -50,7 +79,11 @@ export default function App() {
       ]);
 
       setProfile(profileData);
-      setStorageMode((healthData && healthData.storageMode) || profileData.storageMode || '');
+      const mode = (healthData && healthData.storageMode) || profileData.storageMode || '';
+      setStorageMode(mode);
+      setDbConnected(
+        Boolean((healthData && healthData.dbConnected) || mode === 'mongodb')
+      );
 
       if (matchesRes && Array.isArray(matchesRes.matches)) {
         setFoundersList(matchesRes.matches);
@@ -120,6 +153,7 @@ export default function App() {
   };
 
   const activeNavMeta = NAV_ITEMS.find((item) => item.id === activeTab) || NAV_ITEMS[0];
+  const isMongo = Boolean(dbConnected) || storageMode === 'mongodb';
 
   const renderMainContent = () => {
     if (profileError && !profile) {
@@ -191,43 +225,82 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
+    <div className="min-h-screen flex flex-col lg:flex-row">
+      {/* Normal Non-Sticky Desktop Sidebar + Mobile Drawer */}
       <Sidebar
         activeTab={activeTab}
         onSelectTab={handleSelectSidebarTab}
         profile={profile || {}}
+        dbConnected={dbConnected}
         storageMode={storageMode}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
       />
 
-      {/* Mobile Top Bar */}
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-[#E2E8F0] bg-[#FFFFFF] px-4 py-3 lg:hidden">
+      {/* Mobile Top Bar (non-sticky) */}
+      <header
+        className="sp-border flex items-center justify-between border-b px-4 py-3 lg:hidden"
+        style={{ backgroundColor: 'var(--sp-surface)' }}
+      >
         <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
             aria-label="Open navigation menu"
-            className="rounded-lg border border-[#E2E8F0] p-2 text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+            className="sp-btn-secondary p-2"
           >
             <Menu className="h-5 w-5" />
           </button>
           <div className="flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#4F46E5] text-white">
+            <span className="sp-brand-gradient flex h-7 w-7 items-center justify-center rounded-lg">
               <Sparkles className="h-3.5 w-3.5" />
             </span>
-            <span className="text-sm font-semibold text-[#0F172A]">SignalPath</span>
+            <span className="sp-text text-sm font-semibold">SignalPath</span>
           </div>
         </div>
-        <span className="text-xs font-medium text-[#64748B]">{activeNavMeta.label}</span>
+
+        <div className="flex items-center gap-2">
+          <span className="sp-text-muted text-xs font-medium">{activeNavMeta.label}</span>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label="Toggle theme"
+            className="sp-btn-secondary p-1.5"
+          >
+            {theme === 'dark' ? (
+              <Moon className="h-4 w-4 text-emerald-400" />
+            ) : (
+              <Sun className="h-4 w-4 text-emerald-600" />
+            )}
+          </button>
+        </div>
       </header>
 
-      {/* Main Content Area */}
-      <main className="lg:pl-64">
-        <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      {/* Main Content Area (natural document flow, no fixed/pl-64 offset) */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           {renderMainContent()}
-        </div>
-      </main>
+        </main>
+
+        {/* Footer with Storage / MongoDB Connection Clarity */}
+        <footer className="sp-border mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 border-t px-4 py-4 text-xs sm:px-6 lg:px-8">
+          <span className="sp-text-muted">
+            SignalPath · Safe Test Outreach Workspace (Zero Paid APIs)
+          </span>
+          {storageMode && (
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium ${
+                isMongo ? 'sp-badge-positive' : 'sp-badge-warning'
+              }`}
+            >
+              <Database className="h-3 w-3" />
+              {isMongo ? 'dbConnected: true (mongodb)' : `dbConnected: false (${storageMode} fallback)`}
+            </span>
+          )}
+        </footer>
+      </div>
     </div>
   );
 }

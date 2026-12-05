@@ -1,19 +1,16 @@
 import React from 'react';
-import { MapPin, Layers, ShieldAlert, UserCheck, Mail } from 'lucide-react';
+import { MapPin, Layers, ShieldAlert, UserCheck, Mail, Globe } from 'lucide-react';
 
 function getScoreBadgeClasses(score) {
-  if (score >= 60) {
-    return 'sp-badge-positive';
-  }
-  if (score >= 35) {
-    return 'border-indigo-200 bg-indigo-50 text-[#4F46E5]';
-  }
-  return 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569]';
+  if (score >= 60) return 'sp-brand-gradient border-transparent shadow-xs';
+  if (score >= 35) return 'sp-badge-positive';
+  return 'sp-badge-neutral';
 }
 
 function getVerificationLabel(status) {
   if (status === 'verified') return 'Verified Public Contact';
-  if (status === 'test_placeholder') return 'test_placeholder · No real email exposed';
+  if (status === 'test_placeholder') return 'test_placeholder · Safe demo inbox';
+  if (status === 'not_provided') return 'No email in sheet';
   return 'Unverified Contact';
 }
 
@@ -26,34 +23,43 @@ export default function StartupCard({
   onDraftEmail,
 }) {
   const founderId = founder.slug || founder._id;
-  const isPlaceholder = founder.emailVerificationStatus !== 'verified';
+  const isVerified = founder.emailVerificationStatus === 'verified';
+  const tags = Array.from(
+    new Set([...(startup.techStack || []), ...(startup.tags || [])])
+  ).slice(0, 4);
 
   return (
-    <article className="sp-card flex h-full flex-col justify-between p-5 transition-shadow hover:shadow-md">
+    <article className="sp-card sp-card-interactive flex h-full flex-col justify-between p-5 transition-colors duration-150">
       <div>
         {/* Header: Startup + Match Score */}
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="truncate text-base font-semibold text-[#0F172A]">
+              <h3 className="sp-text truncate text-base font-semibold">
                 {startup.name}
               </h3>
-              <span className="inline-flex items-center rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium text-[#475569]">
-                {startup.category}
+              <span className="sp-badge-positive inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium">
+                {startup.category || 'General'}
               </span>
             </div>
 
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#64748B]">
+            <div className="sp-text-muted mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
               {startup.stage && (
                 <span className="inline-flex items-center gap-1">
-                  <Layers className="h-3.5 w-3.5 text-[#64748B]" />
+                  <Layers className="h-3.5 w-3.5" />
                   {startup.stage}
                 </span>
               )}
               {startup.headquarters && (
                 <span className="inline-flex items-center gap-1">
-                  <MapPin className="h-3.5 w-3.5 text-[#64748B]" />
+                  <MapPin className="h-3.5 w-3.5" />
                   {startup.headquarters}
+                </span>
+              )}
+              {startup.websiteUrl && (
+                <span className="inline-flex items-center gap-1">
+                  <Globe className="h-3.5 w-3.5" />
+                  {startup.websiteUrl.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0]}
                 </span>
               )}
             </div>
@@ -70,35 +76,57 @@ export default function StartupCard({
         </div>
 
         {/* Founder Info & Verification Badge */}
-        <div className="mt-3.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-[#0F172A]">{founder.name}</p>
-              <p className="truncate text-xs text-[#475569]">{founder.role}</p>
-            </div>
+        <div className="sp-surface-alt sp-border mt-3.5 rounded-xl border px-3.5 py-2.5">
+          <div className="min-w-0">
+            <p className="sp-text truncate text-sm font-semibold">{founder.name}</p>
+            <p className="sp-text-secondary truncate text-xs">
+              {founder.role || 'Founder'}
+            </p>
           </div>
-          <div className="mt-2">
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <span
-              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium ${
-                isPlaceholder ? 'sp-badge-warning' : 'sp-badge-positive'
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[11px] font-medium ${
+                isVerified ? 'sp-badge-positive' : 'sp-badge-warning'
               }`}
             >
               <ShieldAlert className="h-3 w-3 shrink-0" />
               {getVerificationLabel(founder.emailVerificationStatus)}
             </span>
+            {startup.importSource === 'excel_import' && (
+              <span className="sp-badge-neutral rounded-md px-2 py-0.5 font-mono text-[10px] font-medium">
+                Excel Import
+              </span>
+            )}
           </div>
         </div>
+
+        {/* Structured Stack / Focus Tags */}
+        {tags.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {tags.map((tag) => (
+              <span
+                key={tag}
+                className="sp-badge-neutral rounded-md px-2 py-0.5 font-mono text-[11px] font-medium"
+              >
+                {tag}
+              </span>
+            ))}
+          </div>
+        )}
 
         {/* Top 2-3 Match Reasons */}
         {reasons.length > 0 && (
           <div className="mt-3.5 space-y-1.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+            <p className="sp-text-muted text-[11px] font-semibold uppercase tracking-wide">
               Why you match
             </p>
-            <ul className="space-y-1.5 text-xs leading-relaxed text-[#475569]">
+            <ul className="sp-text-secondary space-y-1.5 text-xs leading-relaxed">
               {reasons.slice(0, 3).map((reason, idx) => (
                 <li key={idx} className="flex items-start gap-2">
-                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#4F46E5]" />
+                  <span
+                    className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: 'var(--sp-accent-solid)' }}
+                  />
                   <span>{reason}</span>
                 </li>
               ))}
@@ -108,7 +136,7 @@ export default function StartupCard({
       </div>
 
       {/* Actions */}
-      <div className="mt-5 flex items-center gap-2 border-t border-[#E2E8F0] pt-3.5">
+      <div className="sp-border mt-5 flex items-center gap-2 border-t pt-3.5">
         <button
           type="button"
           onClick={() => onViewProfile(founderId)}
@@ -129,4 +157,3 @@ export default function StartupCard({
     </article>
   );
 }
-

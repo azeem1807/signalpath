@@ -31,8 +31,8 @@ const STATUS_OPTIONS = [
 ];
 
 function getStatusBadgeClass(status) {
-  if (status === 'replied' || status === 'sent') return 'sp-badge-positive';
-  if (status === 'test_sent' || status === 'follow_up') return 'border-indigo-200 bg-indigo-50 text-[#4F46E5]';
+  if (status === 'replied' || status === 'sent' || status === 'test_sent') return 'sp-badge-positive';
+  if (status === 'follow_up') return 'sp-badge-neutral';
   return 'sp-badge-warning';
 }
 
@@ -197,7 +197,11 @@ export default function OutreachPage({
           </button>
         )}
         {justSaved && !isDirty && (
-          <Check className="h-4 w-4 shrink-0 text-[#0F766E]" aria-label="Note saved" />
+          <Check
+            className="h-4 w-4 shrink-0"
+            style={{ color: 'var(--sp-accent-solid)' }}
+            aria-label="Note saved"
+          />
         )}
       </div>
     );
@@ -208,10 +212,10 @@ export default function OutreachPage({
       {/* Page Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[#0F172A]">
+          <h1 className="sp-text text-2xl font-semibold tracking-tight">
             Outreach Tracker
           </h1>
-          <p className="mt-1 text-sm text-[#475569]">
+          <p className="sp-text-secondary mt-1 text-sm">
             Manage generated drafts, safe test sends, follow-up notes, and reply statuses.
           </p>
         </div>
@@ -236,14 +240,12 @@ export default function OutreachPage({
               key={item.id}
               type="button"
               onClick={() => setStatusFilter(item.id)}
-              className={`sp-card p-3 text-left transition-colors cursor-pointer ${
-                active
-                  ? 'border-[#4F46E5] ring-2 ring-indigo-500/15'
-                  : 'hover:border-[#CBD5E1]'
+              className={`sp-card p-3 text-left transition-all cursor-pointer ${
+                active ? 'sp-badge-positive' : 'sp-card-interactive'
               }`}
             >
-              <div className="text-[11px] font-medium text-[#64748B]">{item.label}</div>
-              <div className="mt-1 font-mono text-lg font-semibold text-[#0F172A]">
+              <div className="sp-text-muted text-[11px] font-medium">{item.label}</div>
+              <div className="sp-text mt-1 font-mono text-lg font-semibold">
                 {item.value}
               </div>
             </button>
@@ -260,10 +262,8 @@ export default function OutreachPage({
               key={f.id}
               type="button"
               onClick={() => setStatusFilter(f.id)}
-              className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                active
-                  ? 'border-[#4F46E5] bg-indigo-50 text-[#4F46E5]'
-                  : 'border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
+              className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-all cursor-pointer ${
+                active ? 'sp-nav-active border-transparent' : 'sp-btn-secondary'
               }`}
             >
               {f.label}
@@ -309,30 +309,33 @@ export default function OutreachPage({
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left">
                 <thead>
-                  <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+                  <tr className="sp-border sp-surface-alt sp-text-muted border-b text-[11px] font-semibold uppercase tracking-wide">
                     <th className="px-4 py-3">Founder &amp; Startup</th>
                     <th className="px-4 py-3">Match</th>
                     <th className="px-4 py-3">Email Subject</th>
                     <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 min-w-[200px]">Notes</th>
+                    <th className="min-w-[200px] px-4 py-3">Notes</th>
                     <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E8F0] text-sm">
+                <tbody className="divide-y text-sm" style={{ borderColor: 'var(--sp-border)' }}>
                   {records.map((rec) => {
                     const role = getFounderRole(rec);
                     const isBusy = busyId === rec._id;
 
                     return (
-                      <tr key={rec._id} className="hover:bg-[#F8FAFC]/60">
+                      <tr key={rec._id} className="sp-border border-b last:border-b-0">
                         <td className="px-4 py-3.5 align-top">
-                          <div className="font-semibold text-[#0F172A]">
+                          <div className="sp-text font-semibold">
                             {rec.founderName || 'Founder'}
                           </div>
                           {role && (
-                            <div className="text-xs text-[#64748B]">{role}</div>
+                            <div className="sp-text-muted text-xs">{role}</div>
                           )}
-                          <div className="mt-0.5 text-xs font-medium text-[#4F46E5]">
+                          <div
+                            className="mt-0.5 text-xs font-medium"
+                            style={{ color: 'var(--sp-accent-solid)' }}
+                          >
                             {rec.startupName || rec.startupSlug || 'Startup'}
                           </div>
                         </td>
@@ -343,16 +346,19 @@ export default function OutreachPage({
                           </span>
                         </td>
 
-                        <td className="px-4 py-3.5 align-top max-w-xs">
-                          <div className="truncate font-medium text-[#0F172A]" title={rec.subject}>
+                        <td className="max-w-xs px-4 py-3.5 align-top">
+                          <div className="sp-text truncate font-medium" title={rec.subject}>
                             {rec.subject}
                           </div>
                           {rec.testSentTo && (
-                            <div className="mt-0.5 truncate font-mono text-[11px] text-[#0F766E]">
+                            <div
+                              className="mt-0.5 truncate font-mono text-[11px]"
+                              style={{ color: 'var(--sp-accent-soft-text)' }}
+                            >
                               test → {rec.testSentTo}
                             </div>
                           )}
-                          <div className="mt-0.5 text-[11px] text-[#64748B]">
+                          <div className="sp-text-muted mt-0.5 text-[11px]">
                             Updated {new Date(rec.updatedAt || rec.createdAt).toLocaleDateString()}
                           </div>
                         </td>
@@ -363,7 +369,7 @@ export default function OutreachPage({
                             disabled={isBusy}
                             onChange={(e) => handleStatusChange(rec._id, e.target.value)}
                             aria-label={`Status for ${rec.subject}`}
-                            className={`rounded-lg border px-2.5 py-1.5 font-mono text-xs font-medium cursor-pointer ${getStatusBadgeClass(
+                            className={`rounded-lg px-2.5 py-1.5 font-mono text-xs font-medium cursor-pointer ${getStatusBadgeClass(
                               rec.status
                             )}`}
                           >
@@ -379,7 +385,7 @@ export default function OutreachPage({
                           {renderNotesControl(rec)}
                         </td>
 
-                        <td className="px-4 py-3.5 align-top text-right">
+                        <td className="px-4 py-3.5 text-right align-top">
                           <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
@@ -394,7 +400,8 @@ export default function OutreachPage({
                               disabled={isBusy}
                               onClick={() => handleDelete(rec._id)}
                               aria-label={`Delete outreach ${rec.subject}`}
-                              className="inline-flex items-center justify-center rounded-lg border border-[#E2E8F0] bg-white p-1.5 text-[#B45309] hover:bg-[#FFFBEB] cursor-pointer disabled:opacity-50"
+                              className="sp-btn-secondary p-1.5 text-xs"
+                              style={{ color: 'var(--sp-warning-text)' }}
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
@@ -415,14 +422,17 @@ export default function OutreachPage({
               const isBusy = busyId === rec._id;
 
               return (
-                <article key={rec._id} className="sp-card p-4 space-y-3">
+                <article key={rec._id} className="sp-card space-y-3 p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <h3 className="text-sm font-semibold text-[#0F172A]">
+                      <h3 className="sp-text text-sm font-semibold">
                         {rec.founderName || 'Founder'}
                       </h3>
-                      {role && <p className="text-xs text-[#64748B]">{role}</p>}
-                      <p className="text-xs font-medium text-[#4F46E5]">
+                      {role && <p className="sp-text-muted text-xs">{role}</p>}
+                      <p
+                        className="text-xs font-medium"
+                        style={{ color: 'var(--sp-accent-solid)' }}
+                      >
                         {rec.startupName || rec.startupSlug}
                       </p>
                     </div>
@@ -432,9 +442,12 @@ export default function OutreachPage({
                   </div>
 
                   <div>
-                    <p className="text-sm font-medium text-[#0F172A]">{rec.subject}</p>
+                    <p className="sp-text text-sm font-medium">{rec.subject}</p>
                     {rec.testSentTo && (
-                      <p className="mt-0.5 font-mono text-[11px] text-[#0F766E]">
+                      <p
+                        className="mt-0.5 font-mono text-[11px]"
+                        style={{ color: 'var(--sp-accent-soft-text)' }}
+                      >
                         test → {rec.testSentTo}
                       </p>
                     )}
@@ -442,7 +455,7 @@ export default function OutreachPage({
 
                   <div className="grid grid-cols-1 gap-2.5">
                     <div>
-                      <label className="mb-1 block text-[11px] font-medium text-[#64748B]">
+                      <label className="sp-text-muted mb-1 block text-[11px] font-medium">
                         Status
                       </label>
                       <select
@@ -460,14 +473,14 @@ export default function OutreachPage({
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-[11px] font-medium text-[#64748B]">
+                      <label className="sp-text-muted mb-1 block text-[11px] font-medium">
                         Notes
                       </label>
                       {renderNotesControl(rec)}
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 border-t border-[#E2E8F0] pt-3">
+                  <div className="sp-border flex items-center justify-between gap-2 border-t pt-3">
                     <button
                       type="button"
                       onClick={() => onOpenDraft && onOpenDraft(rec)}
@@ -480,7 +493,8 @@ export default function OutreachPage({
                       type="button"
                       disabled={isBusy}
                       onClick={() => handleDelete(rec._id)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-medium text-[#B45309] hover:bg-[#FFFBEB] cursor-pointer"
+                      className="sp-btn-secondary px-3 py-2 text-xs"
+                      style={{ color: 'var(--sp-warning-text)' }}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       Delete
@@ -495,4 +509,3 @@ export default function OutreachPage({
     </div>
   );
 }
-

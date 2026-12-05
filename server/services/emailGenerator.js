@@ -1,3 +1,4 @@
+const { formatEducationEntry } = require('./dataStore');
 const VALID_TONES = ['builder', 'internship', 'product_note'];
 
 function countWords(text) {
@@ -52,9 +53,10 @@ function collectGroundedContext({ profile = {}, founder = {}, startup = {}, matc
   const educationList = Array.isArray(profile.education)
     ? profile.education
     : profile.education
-      ? [String(profile.education)]
+      ? [profile.education]
       : [];
-  const educationLine = educationList[0] ? truncateClause(educationList[0], 10) : '';
+  const formattedEdu = educationList[0] ? formatEducationEntry(educationList[0]) : '';
+  const educationLine = formattedEdu ? truncateClause(formattedEdu, 10) : '';
 
   const targetRoles = Array.isArray(profile.targetRoles) ? profile.targetRoles : [];
   const startupRoles = Array.isArray(startup.targetRoles) ? startup.targetRoles : [];

@@ -1,4 +1,4 @@
-const { normalizeStringArray } = require('./dataStore');
+const { normalizeStringArray, formatEducationEntry } = require('./dataStore');
 
 const TERM_SYNONYMS = {
   js: 'javascript',
@@ -304,9 +304,9 @@ function computeEducationAndBuilderScore(profile, startup) {
   const eduList = Array.isArray(profile.education)
     ? profile.education
     : profile.education
-      ? [String(profile.education)]
+      ? [profile.education]
       : [];
-  const eduText = eduList.join(' ').trim();
+  const eduText = eduList.map(formatEducationEntry).filter(Boolean).join(' ').trim();
   const matchedSignals = [];
   let eduPts = 0;
 

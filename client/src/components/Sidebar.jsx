@@ -8,6 +8,9 @@ import {
   CheckCircle2,
   AlertCircle,
   X,
+  Sun,
+  Moon,
+  Database,
 } from 'lucide-react';
 
 export const NAV_ITEMS = [
@@ -57,26 +60,33 @@ export default function Sidebar({
   activeTab,
   onSelectTab,
   profile,
+  dbConnected,
   storageMode,
+  theme,
+  onToggleTheme,
   mobileOpen,
   onCloseMobile,
 }) {
   const readiness = computeProfileReadiness(profile);
+  const isMongo = Boolean(dbConnected) || storageMode === 'mongodb';
 
   const sidebarContent = (
-    <div className="flex h-full flex-col justify-between bg-[#FFFFFF] border-r border-[#E2E8F0]">
+    <div
+      className="sp-border flex h-full flex-col justify-between border-r"
+      style={{ backgroundColor: 'var(--sp-surface)' }}
+    >
       <div>
         {/* Brand Header */}
-        <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-5">
+        <div className="sp-border flex items-center justify-between border-b px-5 py-5">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#4F46E5] text-white shadow-xs">
+            <div className="sp-brand-gradient flex h-9 w-9 items-center justify-center rounded-xl shadow-xs">
               <Sparkles className="h-4.5 w-4.5" />
             </div>
             <div>
-              <div className="text-base font-semibold tracking-tight text-[#0F172A]">
+              <div className="sp-text text-base font-semibold tracking-tight">
                 SignalPath
               </div>
-              <div className="text-xs font-medium text-[#64748B]">
+              <div className="sp-text-muted text-xs font-medium">
                 Indian Startup Outreach
               </div>
             </div>
@@ -85,14 +95,14 @@ export default function Sidebar({
             type="button"
             onClick={onCloseMobile}
             aria-label="Close navigation menu"
-            className="rounded-lg p-1.5 text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A] lg:hidden"
+            className="sp-text-muted rounded-lg p-1.5 hover:opacity-80 lg:hidden"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Navigation */}
-        <nav className="space-y-1 px-3 py-4" aria-label="Main navigation">
+        <nav className="space-y-1.5 px-3 py-4" aria-label="Main navigation">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
@@ -104,17 +114,11 @@ export default function Sidebar({
                   onSelectTab(item.id);
                   if (onCloseMobile) onCloseMobile();
                 }}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors cursor-pointer ${
-                  isActive
-                    ? 'bg-indigo-50 text-[#4F46E5]'
-                    : 'text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-all cursor-pointer ${
+                  isActive ? 'sp-nav-active' : 'sp-nav-idle'
                 }`}
               >
-                <Icon
-                  className={`h-4.5 w-4.5 shrink-0 ${
-                    isActive ? 'text-[#4F46E5]' : 'text-[#64748B]'
-                  }`}
-                />
+                <Icon className="h-4.5 w-4.5 shrink-0" />
                 <span>{item.label}</span>
               </button>
             );
@@ -122,45 +126,58 @@ export default function Sidebar({
         </nav>
       </div>
 
-      {/* Live Profile Readiness Indicator */}
-      <div className="border-t border-[#E2E8F0] p-4">
+      {/* Bottom Controls: Theme Toggle, Readiness, DB Mode */}
+      <div className="sp-border space-y-3 border-t p-4">
+        {/* Light / Dark Theme Toggle */}
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          className="sp-btn-secondary w-full justify-between px-3 py-2 text-xs"
+          aria-label="Toggle light or dark theme"
+        >
+          <span className="flex items-center gap-2">
+            {theme === 'dark' ? (
+              <Moon className="h-3.5 w-3.5 text-emerald-400" />
+            ) : (
+              <Sun className="h-3.5 w-3.5 text-emerald-600" />
+            )}
+            <span>{theme === 'dark' ? 'Dark Mode' : 'Light Mode'}</span>
+          </span>
+          <span className="sp-badge-neutral rounded px-1.5 py-0.5 font-mono text-[10px]">
+            Switch
+          </span>
+        </button>
+
+        {/* Live Profile Readiness Indicator */}
         <div
-          className={`rounded-xl border p-3.5 ${
-            readiness.isReady
-              ? 'border-[#CCFBF1] bg-[#F0FDFA]'
-              : 'border-[#FDE68A] bg-[#FFFBEB]'
+          className={`rounded-xl p-3.5 ${
+            readiness.isReady ? 'sp-badge-positive' : 'sp-badge-warning'
           }`}
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               {readiness.isReady ? (
-                <CheckCircle2 className="h-4 w-4 text-[#0F766E]" />
+                <CheckCircle2 className="h-4 w-4" />
               ) : (
-                <AlertCircle className="h-4 w-4 text-[#B45309]" />
+                <AlertCircle className="h-4 w-4" />
               )}
-              <span className="text-xs font-semibold text-[#0F172A]">
+              <span className="sp-text text-xs font-semibold">
                 Profile Readiness
               </span>
             </div>
-            <span
-              className={`font-mono text-xs font-semibold ${
-                readiness.isReady ? 'text-[#0F766E]' : 'text-[#B45309]'
-              }`}
-            >
+            <span className="font-mono text-xs font-semibold">
               {readiness.percent}%
             </span>
           </div>
 
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/80">
+          <div className="sp-progress-track mt-2 h-1.5 w-full overflow-hidden rounded-full">
             <div
-              className={`h-full rounded-full transition-all duration-300 ${
-                readiness.isReady ? 'bg-[#0F766E]' : 'bg-[#B45309]'
-              }`}
+              className="sp-progress-fill h-full rounded-full transition-all duration-300"
               style={{ width: `${readiness.percent}%` }}
             />
           </div>
 
-          <p className="mt-2 text-xs leading-relaxed text-[#475569]">
+          <p className="sp-text-secondary mt-2 text-xs leading-relaxed">
             {readiness.percent === 100
               ? 'All 7 core profile signals ready for matching.'
               : `Missing: ${readiness.missing.slice(0, 3).join(', ')}${
@@ -169,9 +186,9 @@ export default function Sidebar({
           </p>
 
           <div className="mt-2 flex items-center justify-between text-[11px]">
-            <span className="text-[#64748B]">
+            <span className="sp-text-muted">
               Safe test inbox:{' '}
-              <strong className={readiness.hasTestEmail ? 'text-[#0F766E]' : 'text-[#B45309]'}>
+              <strong style={{ color: readiness.hasTestEmail ? 'var(--sp-accent-soft-text)' : 'var(--sp-warning-text)' }}>
                 {readiness.hasTestEmail ? 'Set' : 'Not set'}
               </strong>
             </span>
@@ -182,7 +199,8 @@ export default function Sidebar({
                   onSelectTab('profile');
                   if (onCloseMobile) onCloseMobile();
                 }}
-                className="font-medium text-[#4F46E5] hover:text-[#4338CA] cursor-pointer"
+                className="font-semibold underline underline-offset-2 cursor-pointer"
+                style={{ color: 'var(--sp-accent-solid)' }}
               >
                 Edit
               </button>
@@ -190,10 +208,18 @@ export default function Sidebar({
           </div>
         </div>
 
+        {/* DB Connection / Storage Mode Badge */}
         {storageMode && (
-          <div className="mt-2.5 flex items-center justify-between px-1 text-[11px] text-[#64748B]">
-            <span>Storage</span>
-            <span className="font-mono">{storageMode}</span>
+          <div
+            className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] font-medium ${
+              isMongo ? 'sp-badge-positive' : 'sp-badge-warning'
+            }`}
+          >
+            <span className="flex items-center gap-1.5">
+              <Database className="h-3 w-3 shrink-0" />
+              <span>{isMongo ? 'MongoDB Connected' : 'Local JSON Fallback'}</span>
+            </span>
+            <span className="font-mono text-[10px] opacity-90">{storageMode}</span>
           </div>
         )}
       </div>
@@ -202,8 +228,8 @@ export default function Sidebar({
 
   return (
     <>
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:block lg:w-64">
+      {/* Normal Non-Sticky Desktop Sidebar Column */}
+      <aside className="hidden lg:block lg:w-64 lg:shrink-0">
         {sidebarContent}
       </aside>
 
@@ -211,10 +237,10 @@ export default function Sidebar({
       {mobileOpen && (
         <div className="fixed inset-0 z-40 flex lg:hidden" role="dialog" aria-modal="true">
           <div
-            className="fixed inset-0 bg-slate-900/35 backdrop-blur-[1px]"
+            className="fixed inset-0 bg-slate-950/50 backdrop-blur-[1px]"
             onClick={onCloseMobile}
           />
-          <div className="relative z-50 w-64 max-w-[80vw] h-full shadow-xl">
+          <div className="relative z-50 h-full w-64 max-w-[80vw] shadow-2xl">
             {sidebarContent}
           </div>
         </div>
@@ -222,4 +248,3 @@ export default function Sidebar({
     </>
   );
 }
-

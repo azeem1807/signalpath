@@ -112,3 +112,12 @@ export function deleteOutreach(id) {
   });
 }
 
+export function importExcelSheet(file) {
+  const formData = new FormData();
+  formData.append('file', file);
+  return request('/api/startups/import-excel', {
+    method: 'POST',
+    body: formData,
+  });
+}
+

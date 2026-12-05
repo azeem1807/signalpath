@@ -35,13 +35,53 @@ function mergeUniqueTags(existing = [], additions = []) {
   return next;
 }
 
-function normalizeFormState(profile = {}) {
-  const edu = Array.isArray(profile.education)
-    ? profile.education
-    : profile.education
-      ? [String(profile.education)]
-      : [];
+function emptyEducationCard() {
+  return {
+    institution: '',
+    degree: '',
+    branch: '',
+    duration: '',
+    cgpa: '',
+  };
+}
 
+function normalizeEducationForForm(eduList) {
+  if (!Array.isArray(eduList)) {
+    if (typeof eduList === 'string' && eduList.trim()) {
+      return [{ ...emptyEducationCard(), institution: eduList.trim() }];
+    }
+    return [];
+  }
+  return eduList
+    .map((entry) => {
+      if (typeof entry === 'string') {
+        const trimmed = entry.trim();
+        return trimmed ? { ...emptyEducationCard(), institution: trimmed } : null;
+      }
+      if (entry && typeof entry === 'object') {
+        return {
+          institution: entry.institution || entry.college || '',
+          degree: entry.degree || entry.qualification || '',
+          branch: entry.branch || entry.specialization || entry.field || '',
+          duration: entry.duration || entry.year || '',
+          cgpa: entry.cgpa || entry.gpa || entry.percentage || '',
+        };
+      }
+      return null;
+    })
+    .filter(Boolean);
+}
+
+function formatEduHighlight(entry) {
+  if (!entry) return '';
+  if (typeof entry === 'string') return entry;
+  const deg = [entry.degree, entry.branch].filter(Boolean).join(' in ');
+  const main = [deg, entry.institution].filter(Boolean).join(', ');
+  const meta = [entry.duration, entry.cgpa].filter(Boolean).join(' · ');
+  return [main, meta ? `(${meta})` : ''].filter(Boolean).join(' ');
+}
+
+function normalizeFormState(profile = {}) {
   const projects = Array.isArray(profile.projects)
     ? profile.projects.map((p) => ({
         title: p.title || '',
@@ -54,7 +94,7 @@ function normalizeFormState(profile = {}) {
   return {
     name: profile.name || '',
     headline: profile.headline || '',
-    education: edu,
+    education: normalizeEducationForForm(profile.education),
     skills: Array.isArray(profile.skills) ? profile.skills : [],
     projects,
     interests: Array.isArray(profile.interests) ? profile.interests : [],
@@ -70,7 +110,7 @@ function TagChipsField({
   tags,
   onChange,
   placeholder,
-  badgeClassName = 'bg-slate-100 text-[#0F172A] border-[#E2E8F0]',
+  badgeClassName = 'sp-badge-neutral',
 }) {
   const [draft, setDraft] = useState('');
 
@@ -95,8 +135,8 @@ function TagChipsField({
   return (
     <div>
       <div className="flex items-baseline justify-between gap-2">
-        <label className="block text-sm font-medium text-[#0F172A]">{label}</label>
-        {hint && <span className="text-xs text-[#64748B]">{hint}</span>}
+        <label className="sp-text block text-sm font-medium">{label}</label>
+        {hint && <span className="sp-text-muted text-xs">{hint}</span>}
       </div>
 
       <div className="mt-1.5 flex gap-2">
@@ -119,7 +159,7 @@ function TagChipsField({
           {tags.map((tag, idx) => (
             <span
               key={`${tag}-${idx}`}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium ${badgeClassName}`}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium ${badgeClassName}`}
             >
               <span>{tag}</span>
               <button
@@ -140,7 +180,6 @@ function TagChipsField({
 
 export default function ProfilePage({ profile, loading, onProfileUpdated }) {
   const [form, setForm] = useState(() => normalizeFormState(profile));
-  const [educationDraft, setEducationDraft] = useState('');
 
   // Resume extraction state
   const [selectedFile, setSelectedFile] = useState(null);
@@ -215,13 +254,19 @@ export default function ProfilePage({ profile, loading, onProfileUpdated }) {
   };
 
   const addEducation = () => {
-    const clean = educationDraft.trim();
-    if (!clean) return;
     setForm((prev) => ({
       ...prev,
-      education: mergeUniqueTags(prev.education, [clean]),
+      education: [...prev.education, emptyEducationCard()],
     }));
-    setEducationDraft('');
+  };
+
+  const updateEducationField = (index, field, value) => {
+    setForm((prev) => ({
+      ...prev,
+      education: prev.education.map((edu, idx) =>
+        idx === index ? { ...edu, [field]: value } : edu
+      ),
+    }));
   };
 
   const removeEducation = (index) => {
@@ -264,10 +309,20 @@ export default function ProfilePage({ profile, loading, onProfileUpdated }) {
     setSaveSuccess('');
 
     try {
+      const cleanedEducation = form.education
+        .map((edu) => ({
+          institution: String(edu.institution || '').trim(),
+          degree: String(edu.degree || '').trim(),
+          branch: String(edu.branch || '').trim(),
+          duration: String(edu.duration || '').trim(),
+          cgpa: String(edu.cgpa || '').trim(),
+        }))
+        .filter((edu) => Object.values(edu).some(Boolean));
+
       const payload = {
         name: form.name.trim(),
         headline: form.headline.trim(),
-        education: form.education,
+        education: cleanedEducation,
         skills: form.skills,
         projects: form.projects.filter((p) => p.title.trim() || p.summary.trim()),
         interests: form.interests,
@@ -290,8 +345,8 @@ export default function ProfilePage({ profile, loading, onProfileUpdated }) {
     <div className="space-y-6">
       {/* Page Header */}
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-[#0F172A]">My Profile</h1>
-        <p className="mt-1 text-sm text-[#475569]">
+        <h1 className="sp-text text-2xl font-semibold tracking-tight">My Profile</h1>
+        <p className="sp-text-secondary mt-1 text-sm">
           Upload your resume or edit your builder profile to power transparent founder matching and fact-grounded outreach drafts.
         </p>
       </div>
@@ -300,17 +355,17 @@ export default function ProfilePage({ profile, loading, onProfileUpdated }) {
       <section className="sp-card p-6">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-base font-semibold text-[#0F172A]">
+            <h2 className="sp-text text-base font-semibold">
               Resume Upload &amp; Extraction
             </h2>
-            <p className="mt-0.5 text-sm text-[#475569]">
+            <p className="sp-text-secondary mt-0.5 text-sm">
               Drop a <span className="font-mono text-xs">.pdf</span> or{' '}
               <span className="font-mono text-xs">.txt</span> resume, or paste plain text to extract and merge signals automatically.
             </p>
           </div>
           {form.resumeFilename && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 font-mono text-xs text-[#475569]">
-              <FileText className="h-3.5 w-3.5 text-[#4F46E5]" />
+            <span className="sp-badge-neutral inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-xs">
+              <FileText className="h-3.5 w-3.5" style={{ color: 'var(--sp-accent-solid)' }} />
               Last file: {form.resumeFilename}
             </span>
           )}
@@ -327,11 +382,8 @@ export default function ProfilePage({ profile, loading, onProfileUpdated }) {
               onDragLeave={() => setDragActive(false)}
               onDrop={handleDrop}
               onClick={() => fileInputRef.current && fileInputRef.current.click()}
-              className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-5 py-7 text-center transition-colors cursor-pointer ${
-                dragActive
-                  ? 'border-[#4F46E5] bg-indigo-50/60'
-                  : 'border-[#E2E8F0] bg-[#F8FAFC] hover:border-[#CBD5E1]'
-              }`}
+              className="sp-surface-alt sp-border flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-5 py-7 text-center transition-colors"
+              style={dragActive ? { borderColor: 'var(--sp-accent-solid)' } : undefined}
             >
               <input
                 ref={fileInputRef}
@@ -340,13 +392,19 @@ export default function ProfilePage({ profile, loading, onProfileUpdated }) {
                 onChange={(e) => handleFilePick(e.target.files && e.target.files[0])}
                 className="hidden"
               />
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#4F46E5]">
+              <div
+                className="sp-border flex h-10 w-10 items-center justify-center rounded-lg border"
+                style={{
+                  backgroundColor: 'var(--sp-surface)',
+                  color: 'var(--sp-accent-solid)',
+                }}
+              >
                 <Upload className="h-5 w-5" />
               </div>
               {selectedFile ? (
                 <div className="mt-3">
-                  <p className="text-sm font-medium text-[#0F172A]">{selectedFile.name}</p>
-                  <p className="mt-0.5 font-mono text-xs text-[#64748B]">
+                  <p className="sp-text text-sm font-medium">{selectedFile.name}</p>
+                  <p className="sp-text-muted mt-0.5 font-mono text-xs">
                     {(selectedFile.size / 1024).toFixed(1)} KB selected
                   </p>
                   <button
@@ -356,18 +414,20 @@ export default function ProfilePage({ profile, loading, onProfileUpdated }) {
                       setSelectedFile(null);
                       if (fileInputRef.current) fileInputRef.current.value = '';
                     }}
-                    className="mt-2 text-xs font-medium text-[#B45309] hover:underline cursor-pointer"
+                    className="mt-2 cursor-pointer text-xs font-medium hover:underline"
+                    style={{ color: 'var(--sp-warning-text)' }}
                   >
                     Clear file
                   </button>
                 </div>
               ) : (
                 <div className="mt-3">
-                  <p className="text-sm font-medium text-[#0F172A]">
-                    Drop .pdf or .txt here, or <span className="text-[#4F46E5]">browse</span>
+                  <p className="sp-text text-sm font-medium">
+                    Drop .pdf or .txt here, or{' '}
+                    <span style={{ color: 'var(--sp-accent-solid)' }}>browse</span>
                   </p>
-                  <p className="mt-1 text-xs text-[#64748B]">
-                    Deterministic local parsing • Max 5 MB • Zero external AI APIs
+                  <p className="sp-text-muted mt-1 text-xs">
+                    Deterministic local parsing · Max 5 MB · Zero external AI APIs
                   </p>
                 </div>
               )}
@@ -377,7 +437,7 @@ export default function ProfilePage({ profile, loading, onProfileUpdated }) {
             <div className="flex flex-col">
               <label
                 htmlFor="raw-resume-text"
-                className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-[#64748B]"
+                className="sp-text-muted mb-1.5 block text-xs font-medium uppercase tracking-wide"
               >
                 Or Paste Resume Text
               </label>
@@ -401,14 +461,10 @@ export default function ProfilePage({ profile, loading, onProfileUpdated }) {
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-[#64748B]">
-              Extracted skills, education, projects, interests, and target roles are merged into your profile below.
+            <p className="sp-text-muted text-xs">
+              Extracted skills, structured education, projects, interests, and target roles are merged into your profile below.
             </p>
-            <button
-              type="submit"
-              disabled={extracting}
-              className="sp-btn-primary"
-            >
+            <button type="submit" disabled={extracting} className="sp-btn-primary">
               <Sparkles className="h-4 w-4" />
               {extracting ? 'Extracting…' : 'Extract & Merge Resume'}
             </button>
@@ -417,55 +473,61 @@ export default function ProfilePage({ profile, loading, onProfileUpdated }) {
 
         {/* Extracted Highlights Preview */}
         {extractedHighlights && (
-          <div className="mt-5 rounded-xl border border-[#CCFBF1] bg-[#F0FDFA] p-4">
+          <div className="sp-badge-positive mt-5 rounded-xl p-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="h-4.5 w-4.5 text-[#0F766E]" />
-                <span className="text-sm font-semibold text-[#0F172A]">
+                <CheckCircle2 className="h-4.5 w-4.5" />
+                <span className="sp-text text-sm font-semibold">
                   Extracted Highlights Merged
                 </span>
               </div>
-              <span className="font-mono text-xs text-[#0F766E]">
+              <span className="font-mono text-xs">
                 source: {extractedHighlights.sourceType}
               </span>
             </div>
 
             <div className="mt-3 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
               <div>
-                <span className="font-semibold text-[#0F172A]">Skills ({extractedHighlights.skills?.length || 0}):</span>{' '}
-                <span className="text-[#475569]">
+                <span className="sp-text font-semibold">
+                  Skills ({extractedHighlights.skills?.length || 0}):
+                </span>{' '}
+                <span className="sp-text-secondary">
                   {extractedHighlights.skills?.length
                     ? extractedHighlights.skills.slice(0, 8).join(', ')
                     : 'None detected'}
                 </span>
               </div>
               <div>
-                <span className="font-semibold text-[#0F172A]">Education ({extractedHighlights.education?.length || 0}):</span>{' '}
-                <span className="text-[#475569]">
+                <span className="sp-text font-semibold">
+                  Education ({extractedHighlights.education?.length || 0}):
+                </span>{' '}
+                <span className="sp-text-secondary">
                   {extractedHighlights.education?.length
-                    ? extractedHighlights.education.join(' · ')
+                    ? extractedHighlights.education.map(formatEduHighlight).join(' · ')
                     : 'None detected'}
                 </span>
               </div>
               <div>
-                <span className="font-semibold text-[#0F172A]">Projects ({extractedHighlights.projects?.length || 0}):</span>{' '}
-                <span className="text-[#475569]">
+                <span className="sp-text font-semibold">
+                  Projects ({extractedHighlights.projects?.length || 0}):
+                </span>{' '}
+                <span className="sp-text-secondary">
                   {extractedHighlights.projects?.length
                     ? extractedHighlights.projects.map((p) => p.title).join(', ')
                     : 'None detected'}
                 </span>
               </div>
               <div>
-                <span className="font-semibold text-[#0F172A]">Interests:</span>{' '}
-                <span className="text-[#475569]">
+                <span className="sp-text font-semibold">Interests:</span>{' '}
+                <span className="sp-text-secondary">
                   {extractedHighlights.interests?.length
                     ? extractedHighlights.interests.join(', ')
                     : 'None detected'}
                 </span>
               </div>
               <div>
-                <span className="font-semibold text-[#0F172A]">Target Roles:</span>{' '}
-                <span className="text-[#475569]">
+                <span className="sp-text font-semibold">Target Roles:</span>{' '}
+                <span className="sp-text-secondary">
                   {extractedHighlights.targetRoles?.length
                     ? extractedHighlights.targetRoles.join(', ')
                     : 'None detected'}
@@ -477,12 +539,12 @@ export default function ProfilePage({ profile, loading, onProfileUpdated }) {
       </section>
 
       {/* Profile & Safe Test Recipient Form */}
-      <form onSubmit={handleSaveProfile} className="sp-card p-6 space-y-6">
-        <div className="border-b border-[#E2E8F0] pb-4">
-          <h2 className="text-base font-semibold text-[#0F172A]">
+      <form onSubmit={handleSaveProfile} className="sp-card space-y-6 p-6">
+        <div className="sp-border border-b pb-4">
+          <h2 className="sp-text text-base font-semibold">
             Candidate Profile &amp; Safe Test Recipient
           </h2>
-          <p className="mt-0.5 text-sm text-[#475569]">
+          <p className="sp-text-secondary mt-0.5 text-sm">
             Refine extracted details and configure the inbox used for safe test email delivery.
           </p>
         </div>
@@ -490,7 +552,7 @@ export default function ProfilePage({ profile, loading, onProfileUpdated }) {
         {/* Name & Headline */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="profile-name" className="block text-sm font-medium text-[#0F172A]">
+            <label htmlFor="profile-name" className="sp-text block text-sm font-medium">
               Full Name
             </label>
             <input
@@ -504,7 +566,7 @@ export default function ProfilePage({ profile, loading, onProfileUpdated }) {
           </div>
 
           <div>
-            <label htmlFor="profile-headline" className="block text-sm font-medium text-[#0F172A]">
+            <label htmlFor="profile-headline" className="sp-text block text-sm font-medium">
               Headline
             </label>
             <input
@@ -519,17 +581,17 @@ export default function ProfilePage({ profile, loading, onProfileUpdated }) {
         </div>
 
         {/* Safe Test Recipient Email */}
-        <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-4">
+        <div className="sp-badge-warning rounded-xl p-4">
           <div className="flex items-start gap-3">
-            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#B45309]" />
+            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0" />
             <div className="flex-1">
               <label
                 htmlFor="test-recipient-email"
-                className="block text-sm font-semibold text-[#0F172A]"
+                className="sp-text block text-sm font-semibold"
               >
                 Safe Test Recipient Email
               </label>
-              <p className="mt-0.5 text-xs text-[#B45309]">
+              <p className="mt-0.5 text-xs">
                 Test emails only go to this address (or a dry-run simulation if SMTP is unconfigured). Real founder and startup domains are strictly blocked.
               </p>
               <input
@@ -540,56 +602,136 @@ export default function ProfilePage({ profile, loading, onProfileUpdated }) {
                   setForm((prev) => ({ ...prev, testRecipientEmail: e.target.value }))
                 }
                 placeholder="you@example.com"
-                className="sp-input mt-2.5 max-w-md bg-white"
+                className="sp-input mt-2.5 max-w-md"
               />
             </div>
           </div>
         </div>
 
-        {/* Education */}
+        {/* Structured Education Cards */}
         <div>
-          <label className="block text-sm font-medium text-[#0F172A]">Education</label>
-          <div className="mt-1.5 flex gap-2">
-            <input
-              type="text"
-              value={educationDraft}
-              onChange={(e) => setEducationDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  addEducation();
-                }
-              }}
-              placeholder="e.g. B.Tech in Computer Science, IIT Bombay (2025)"
-              className="sp-input"
-            />
-            <button type="button" onClick={addEducation} className="sp-btn-secondary shrink-0">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <label className="sp-text block text-sm font-medium">Education</label>
+              <p className="sp-text-muted text-xs">
+                Structured academic entries auto-filled from your resume or added manually.
+              </p>
+            </div>
+            <button type="button" onClick={addEducation} className="sp-btn-secondary">
               <Plus className="h-4 w-4" />
-              Add
+              Add Education
             </button>
           </div>
-          {form.education.length > 0 && (
-            <ul className="mt-2.5 space-y-2">
+
+          {form.education.length === 0 ? (
+            <div className="sp-surface-alt sp-border sp-text-muted mt-3 rounded-xl border border-dashed px-4 py-6 text-center text-sm">
+              No education entries added yet. Click &ldquo;Add Education&rdquo; or extract a resume above.
+            </div>
+          ) : (
+            <div className="mt-3 space-y-4">
               {form.education.map((edu, idx) => (
-                <li
-                  key={`${edu}-${idx}`}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A]"
+                <div
+                  key={idx}
+                  className="sp-surface-alt sp-border space-y-3 rounded-xl border p-4"
                 >
-                  <div className="flex items-center gap-2">
-                    <GraduationCap className="h-4 w-4 shrink-0 text-[#4F46E5]" />
-                    <span>{edu}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="sp-text-secondary flex items-center gap-2 text-xs font-semibold uppercase tracking-wide">
+                      <GraduationCap
+                        className="h-4 w-4"
+                        style={{ color: 'var(--sp-accent-solid)' }}
+                      />
+                      <span>Education {idx + 1}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeEducation(idx)}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-medium hover:opacity-80"
+                      style={{ color: 'var(--sp-warning-text)' }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Remove
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => removeEducation(idx)}
-                    aria-label={`Remove ${edu}`}
-                    className="rounded p-1 text-[#64748B] hover:bg-slate-200/70 hover:text-[#0F172A] cursor-pointer"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </li>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="sm:col-span-2">
+                      <label className="sp-text-secondary block text-xs font-medium">
+                        Institution / College
+                      </label>
+                      <input
+                        type="text"
+                        value={edu.institution}
+                        onChange={(e) =>
+                          updateEducationField(idx, 'institution', e.target.value)
+                        }
+                        placeholder="e.g. IIT Bombay / NIT Surathkal"
+                        className="sp-input mt-1"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="sp-text-secondary block text-xs font-medium">
+                        Degree / Qualification
+                      </label>
+                      <input
+                        type="text"
+                        value={edu.degree}
+                        onChange={(e) =>
+                          updateEducationField(idx, 'degree', e.target.value)
+                        }
+                        placeholder="e.g. B.Tech"
+                        className="sp-input mt-1"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="sp-text-secondary block text-xs font-medium">
+                        Branch / Specialization
+                      </label>
+                      <input
+                        type="text"
+                        value={edu.branch}
+                        onChange={(e) =>
+                          updateEducationField(idx, 'branch', e.target.value)
+                        }
+                        placeholder="e.g. Computer Science & Engineering"
+                        className="sp-input mt-1"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="sp-text-secondary block text-xs font-medium">
+                        Duration
+                      </label>
+                      <input
+                        type="text"
+                        value={edu.duration}
+                        onChange={(e) =>
+                          updateEducationField(idx, 'duration', e.target.value)
+                        }
+                        placeholder="e.g. 2024 – 2028"
+                        className="sp-input mt-1 font-mono text-xs"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="sp-text-secondary block text-xs font-medium">
+                        CGPA / Percentage
+                      </label>
+                      <input
+                        type="text"
+                        value={edu.cgpa}
+                        onChange={(e) =>
+                          updateEducationField(idx, 'cgpa', e.target.value)
+                        }
+                        placeholder="e.g. 8.9 CGPA or 91%"
+                        className="sp-input mt-1 font-mono text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
               ))}
-            </ul>
+            </div>
           )}
         </div>
 
@@ -600,7 +742,7 @@ export default function ProfilePage({ profile, loading, onProfileUpdated }) {
           tags={form.skills}
           onChange={(next) => setForm((prev) => ({ ...prev, skills: next }))}
           placeholder="TypeScript, Node.js, React, PostgreSQL..."
-          badgeClassName="bg-indigo-50 text-[#4F46E5] border-indigo-200"
+          badgeClassName="sp-badge-positive"
         />
 
         {/* Interests & Target Roles */}
@@ -620,7 +762,7 @@ export default function ProfilePage({ profile, loading, onProfileUpdated }) {
             tags={form.targetRoles}
             onChange={(next) => setForm((prev) => ({ ...prev, targetRoles: next }))}
             placeholder="Backend Engineer, Founding Engineer..."
-            badgeClassName="bg-slate-100 text-[#0F172A] border-[#E2E8F0]"
+            badgeClassName="sp-badge-neutral"
           />
         </div>
 
@@ -628,8 +770,8 @@ export default function ProfilePage({ profile, loading, onProfileUpdated }) {
         <div>
           <div className="flex items-center justify-between gap-2">
             <div>
-              <label className="block text-sm font-medium text-[#0F172A]">Projects</label>
-              <p className="text-xs text-[#64748B]">
+              <label className="sp-text block text-sm font-medium">Projects</label>
+              <p className="sp-text-muted text-xs">
                 Concrete projects boost domain alignment scoring and are cited in outreach drafts.
               </p>
             </div>
@@ -640,7 +782,7 @@ export default function ProfilePage({ profile, loading, onProfileUpdated }) {
           </div>
 
           {form.projects.length === 0 ? (
-            <div className="mt-3 rounded-xl border border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 py-6 text-center text-sm text-[#64748B]">
+            <div className="sp-surface-alt sp-border sp-text-muted mt-3 rounded-xl border border-dashed px-4 py-6 text-center text-sm">
               No projects added yet. Click &ldquo;Add Project&rdquo; or extract a resume above.
             </div>
           ) : (
@@ -648,17 +790,21 @@ export default function ProfilePage({ profile, loading, onProfileUpdated }) {
               {form.projects.map((proj, idx) => (
                 <div
                   key={idx}
-                  className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3"
+                  className="sp-surface-alt sp-border space-y-3 rounded-xl border p-4"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#475569]">
-                      <FolderGit2 className="h-4 w-4 text-[#4F46E5]" />
+                    <div className="sp-text-secondary flex items-center gap-2 text-xs font-semibold uppercase tracking-wide">
+                      <FolderGit2
+                        className="h-4 w-4"
+                        style={{ color: 'var(--sp-accent-solid)' }}
+                      />
                       <span>Project {idx + 1}</span>
                     </div>
                     <button
                       type="button"
                       onClick={() => removeProject(idx)}
-                      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#B45309] hover:bg-amber-100/60 cursor-pointer"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-medium hover:opacity-80"
+                      style={{ color: 'var(--sp-warning-text)' }}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       Remove
@@ -667,17 +813,19 @@ export default function ProfilePage({ profile, loading, onProfileUpdated }) {
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
-                      <label className="block text-xs font-medium text-[#475569]">Title</label>
+                      <label className="sp-text-secondary block text-xs font-medium">
+                        Title
+                      </label>
                       <input
                         type="text"
                         value={proj.title}
                         onChange={(e) => updateProjectField(idx, 'title', e.target.value)}
                         placeholder="e.g. AgentBridge"
-                        className="sp-input mt-1 bg-white"
+                        className="sp-input mt-1"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-[#475569]">
+                      <label className="sp-text-secondary block text-xs font-medium">
                         Tech Stack (comma-separated)
                       </label>
                       <input
@@ -687,19 +835,21 @@ export default function ProfilePage({ profile, loading, onProfileUpdated }) {
                           updateProjectField(idx, 'techStack', parseTagInput(e.target.value))
                         }
                         placeholder="TypeScript, Node.js, OAuth"
-                        className="sp-input mt-1 bg-white font-mono text-xs"
+                        className="sp-input mt-1 font-mono text-xs"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-[#475569]">Summary</label>
+                    <label className="sp-text-secondary block text-xs font-medium">
+                      Summary
+                    </label>
                     <textarea
                       rows={2}
                       value={proj.summary}
                       onChange={(e) => updateProjectField(idx, 'summary', e.target.value)}
                       placeholder="What did you build and what technical problem did it solve?"
-                      className="sp-input mt-1 bg-white"
+                      className="sp-input mt-1"
                     />
                   </div>
                 </div>
@@ -720,14 +870,14 @@ export default function ProfilePage({ profile, loading, onProfileUpdated }) {
         {saveSuccess && (
           <div
             role="status"
-            className="flex items-center gap-2.5 rounded-xl border border-[#CCFBF1] bg-[#F0FDFA] px-4 py-3 text-sm font-medium text-[#0F766E]"
+            className="sp-badge-positive flex items-center gap-2.5 rounded-xl px-4 py-3 text-sm font-medium"
           >
             <CheckCircle2 className="h-4.5 w-4.5 shrink-0" />
             <span>{saveSuccess}</span>
           </div>
         )}
 
-        <div className="flex items-center justify-end border-t border-[#E2E8F0] pt-4">
+        <div className="sp-border flex items-center justify-end border-t pt-4">
           <button type="submit" disabled={saving} className="sp-btn-primary">
             <Save className="h-4 w-4" />
             {saving ? 'Saving Profile…' : 'Save Profile'}
@@ -737,4 +887,3 @@ export default function ProfilePage({ profile, loading, onProfileUpdated }) {
     </div>
   );
 }
-

@@ -31,7 +31,6 @@ export default function FounderDetailPage({
 
   const composerRef = useRef(null);
 
-  // Ensure compact founder switcher has options even if user navigated directly via sidebar
   useEffect(() => {
     if (foundersList && foundersList.length > 0) {
       setSwitcherOptions(foundersList);
@@ -127,7 +126,7 @@ export default function FounderDetailPage({
           <div className="flex items-center gap-2">
             <label
               htmlFor="founder-switcher"
-              className="shrink-0 text-xs font-medium text-[#64748B]"
+              className="sp-text-muted shrink-0 text-xs font-medium"
             >
               Switch Founder:
             </label>
@@ -170,30 +169,35 @@ export default function FounderDetailPage({
             <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-2xl font-semibold tracking-tight text-[#0F172A]">
+                  <h1 className="sp-text text-2xl font-semibold tracking-tight">
                     {founder.name}
                   </h1>
-                  <span className="rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-[#4F46E5]">
-                    {founder.role}
-                  </span>
+                  {founder.role && (
+                    <span className="sp-badge-positive rounded-md px-2.5 py-0.5 text-xs font-medium">
+                      {founder.role}
+                    </span>
+                  )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-[#475569]">
-                  <span className="inline-flex items-center gap-1.5 font-medium text-[#0F172A]">
-                    <Building2 className="h-4 w-4 text-[#4F46E5]" />
+                <div className="sp-text-secondary flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                  <span className="sp-text inline-flex items-center gap-1.5 font-medium">
+                    <Building2
+                      className="h-4 w-4"
+                      style={{ color: 'var(--sp-accent-solid)' }}
+                    />
                     {startup.name}
                   </span>
-                  <span className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-xs font-medium text-[#475569]">
-                    {startup.category}
+                  <span className="sp-badge-neutral rounded-md px-2 py-0.5 text-xs font-medium">
+                    {startup.category || 'General'}
                   </span>
                   {startup.stage && (
-                    <span className="inline-flex items-center gap-1 text-xs text-[#64748B]">
+                    <span className="sp-text-muted inline-flex items-center gap-1 text-xs">
                       <Layers className="h-3.5 w-3.5" />
                       {startup.stage}
                     </span>
                   )}
                   {startup.headquarters && (
-                    <span className="inline-flex items-center gap-1 text-xs text-[#64748B]">
+                    <span className="sp-text-muted inline-flex items-center gap-1 text-xs">
                       <MapPin className="h-3.5 w-3.5" />
                       {startup.headquarters}
                     </span>
@@ -203,7 +207,7 @@ export default function FounderDetailPage({
 
               <div className="flex flex-wrap items-center gap-2">
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-xs font-medium ${
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-mono text-xs font-medium ${
                     founder.emailVerificationStatus === 'verified'
                       ? 'sp-badge-positive'
                       : 'sp-badge-warning'
@@ -212,7 +216,9 @@ export default function FounderDetailPage({
                   <ShieldAlert className="h-3.5 w-3.5" />
                   {founder.emailVerificationStatus === 'verified'
                     ? 'verified'
-                    : 'test_placeholder (no real email)'}
+                    : founder.emailVerificationStatus === 'not_provided'
+                      ? 'not_provided'
+                      : 'test_placeholder (no real email)'}
                 </span>
 
                 {startup.websiteUrl && (
@@ -242,14 +248,16 @@ export default function FounderDetailPage({
             </div>
 
             {/* Founder Bio & Startup Overview */}
-            <div className="mt-5 grid grid-cols-1 gap-5 border-t border-[#E2E8F0] pt-5 lg:grid-cols-2">
+            <div className="sp-border mt-5 grid grid-cols-1 gap-5 border-t pt-5 lg:grid-cols-2">
               <div className="space-y-3">
-                <h2 className="text-xs font-semibold uppercase tracking-wide text-[#64748B]">
+                <h2 className="sp-text-muted text-xs font-semibold uppercase tracking-wide">
                   Founder Background
                 </h2>
-                <p className="text-sm leading-relaxed text-[#0F172A]">{founder.bio}</p>
+                <p className="sp-text text-sm leading-relaxed">
+                  {founder.bio || 'No additional founder bio provided in source data.'}
+                </p>
                 {founder.notableBackground && (
-                  <p className="text-xs leading-relaxed text-[#475569]">
+                  <p className="sp-text-secondary text-xs leading-relaxed">
                     {founder.notableBackground}
                   </p>
                 )}
@@ -268,12 +276,14 @@ export default function FounderDetailPage({
               </div>
 
               <div className="space-y-3">
-                <h2 className="text-xs font-semibold uppercase tracking-wide text-[#64748B]">
+                <h2 className="sp-text-muted text-xs font-semibold uppercase tracking-wide">
                   About {startup.name}
                 </h2>
-                <p className="text-sm leading-relaxed text-[#0F172A]">{startup.description}</p>
+                <p className="sp-text text-sm leading-relaxed">
+                  {startup.description || 'No startup description provided in source data.'}
+                </p>
                 {startup.productSummary && (
-                  <p className="text-xs leading-relaxed text-[#475569]">
+                  <p className="sp-text-secondary text-xs leading-relaxed">
                     {startup.productSummary}
                   </p>
                 )}
@@ -282,7 +292,7 @@ export default function FounderDetailPage({
                     {techOrFocusTags.map((tag) => (
                       <span
                         key={tag}
-                        className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 font-mono text-[11px] font-medium text-[#475569]"
+                        className="sp-badge-neutral rounded-md px-2 py-0.5 font-mono text-[11px] font-medium"
                       >
                         {tag}
                       </span>
@@ -302,17 +312,23 @@ export default function FounderDetailPage({
               />
 
               {match && Array.isArray(match.reasons) && match.reasons.length > 0 && (
-                <div className="sp-card p-5 space-y-3">
+                <div className="sp-card space-y-3 p-5">
                   <div className="flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-[#4F46E5]" />
-                    <h3 className="text-sm font-semibold text-[#0F172A]">
+                    <Sparkles
+                      className="h-4 w-4"
+                      style={{ color: 'var(--sp-accent-solid)' }}
+                    />
+                    <h3 className="sp-text text-sm font-semibold">
                       Explainable Match Reasons
                     </h3>
                   </div>
-                  <ul className="space-y-2 text-sm leading-relaxed text-[#475569]">
+                  <ul className="sp-text-secondary space-y-2 text-sm leading-relaxed">
                     {match.reasons.map((reason, idx) => (
                       <li key={idx} className="flex items-start gap-2.5">
-                        <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#4F46E5]" />
+                        <span
+                          className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: 'var(--sp-accent-solid)' }}
+                        />
                         <span>{reason}</span>
                       </li>
                     ))}
@@ -337,4 +353,3 @@ export default function FounderDetailPage({
     </div>
   );
 }
-

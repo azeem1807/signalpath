@@ -64,33 +64,122 @@ function normalizeStringArray(value) {
 }
 
 /**
- * Normalizes education entries into a clean array of strings (or preserves structured objects).
+ * Parses a plain education line into a structured Education object.
+ * @param {string} rawLine
+ * @returns {{ institution: string, degree: string, branch: string, duration: string, cgpa: string }}
+ */
+function parseEducationLine(rawLine) {
+  let text = String(rawLine || '').replace(/^[-•*]\s*/, '').trim();
+  if (!text) return null;
+
+  let cgpa = '';
+  const cgpaMatch = text.match(/\b((?:cgpa|gpa|grade|score)\s*:?\s*[\d.]+\s*(?:\/\s*[\d.]+)?|[\d.]+\s*\/\s*10\b|[\d.]+%)\b/i);
+  if (cgpaMatch) {
+    cgpa = cgpaMatch[0].trim();
+    text = text.replace(cgpaMatch[0], '').trim();
+  }
+
+  let duration = '';
+  const durationMatch = text.match(/\b(19|20)\d{2}\s*(?:[-–—to]+\s*(?:(19|20)\d{2}|present|current|ongoing))?\b/i);
+  if (durationMatch) {
+    duration = durationMatch[0].trim();
+    text = text.replace(new RegExp(`\\(?${duration.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)?`), '').trim();
+  }
+
+  const degreeRx = /\b(B\.?\s?Tech|M\.?\s?Tech|B\.?\s?E\.?|M\.?\s?E\.?|B\.?\s?Sc|M\.?\s?Sc|BCA|MCA|MBA|Ph\.?\s?D|Bachelor(?:\s+of\s+[A-Za-z]+)?|Master(?:\s+of\s+[A-Za-z]+)?|12th|HSC|SSC|Diploma)\b/i;
+  let degree = '';
+  const degMatch = text.match(degreeRx);
+  if (degMatch) {
+    degree = degMatch[0].trim();
+  }
+
+  let branch = '';
+  const branchMatch = text.match(/\b(?:in|of)\s+([A-Za-z&/\s]{2,45}?)(?=,|\||-|–|@|\bat\b|$)/i)
+    || text.match(/\b(Computer Science(?:\s*(?:and|&)\s*Engineering)?|CSE|Information Technology|IT|Electronics(?:\s*(?:and|&)\s*Communication)?|ECE|AI\s*(?:and|&)\s*ML|Data Science|Mechanical|Civil)\b/i);
+  if (branchMatch) {
+    branch = (branchMatch[1] || branchMatch[0]).trim();
+  }
+
+  let institution = '';
+  const parts = text.split(/[|,–—]/).map((p) => p.replace(/^[\s,(-]+|[\s,)-]+$/g, '').trim()).filter(Boolean);
+  const instCandidate = parts.find((p) =>
+    /\b(IIT|NIT|IIIT|BITS|University|Institute|College|School|Academy)\b/i.test(p)
+  ) || parts.find((p) => p !== degree && p !== branch);
+  if (instCandidate) {
+    institution = instCandidate
+      .replace(degreeRx, '')
+      .replace(branch ? new RegExp(`\\b(?:in|of)?\\s*${branch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i') : /$^/, '')
+      .replace(/^[\s,\-|–—]+|[\s,\-|–—]+$/g, '')
+      .trim() || instCandidate;
+  }
+
+  if (!institution && !degree && !branch && !duration && !cgpa) {
+    return { institution: String(rawLine).trim(), degree: '', branch: '', duration: '', cgpa: '' };
+  }
+
+  return { institution, degree, branch, duration, cgpa };
+}
+
+/**
+ * Formats an education entry (structured object or string) as a single readable line.
+ * @param {object|string} entry
+ * @returns {string}
+ */
+function formatEducationEntry(entry) {
+  if (!entry) return '';
+  if (typeof entry === 'string') return entry.trim();
+  if (typeof entry === 'object') {
+    const degreePart = [entry.degree, entry.branch].filter(Boolean).join(' in ');
+    const base = [degreePart, entry.institution].filter(Boolean).join(', ');
+    const meta = [entry.duration, entry.cgpa].filter(Boolean).join(' · ');
+    return [base, meta ? `(${meta})` : ''].filter(Boolean).join(' ').trim();
+  }
+  return '';
+}
+
+/**
+ * Normalizes education entries into structured objects:
+ * { institution, degree, branch, duration, cgpa }.
  * @param {string|Array|undefined|null} value
- * @returns {Array}
+ * @returns {Array<object>}
  */
 function normalizeEducation(value) {
   if (!value) return [];
-  if (typeof value === 'string') {
-    return value
-      .split(/\n+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
+  const rawEntries = Array.isArray(value)
+    ? value
+    : typeof value === 'string'
+      ? value.split(/\n+/).map((s) => s.trim()).filter(Boolean)
+      : [value];
+
+  const normalized = [];
+  const seen = new Set();
+
+  for (const entry of rawEntries) {
+    let obj = null;
+    if (typeof entry === 'string') {
+      obj = parseEducationLine(entry);
+    } else if (entry && typeof entry === 'object') {
+      obj = {
+        institution: String(entry.institution || entry.college || entry.school || '').trim(),
+        degree: String(entry.degree || entry.qualification || '').trim(),
+        branch: String(entry.branch || entry.specialization || entry.field || '').trim(),
+        duration: String(entry.duration || entry.year || entry.period || '').trim(),
+        cgpa: String(entry.cgpa || entry.gpa || entry.percentage || '').trim(),
+      };
+    }
+
+    if (!obj) continue;
+    const hasContent = Object.values(obj).some(Boolean);
+    if (!hasContent) continue;
+
+    const dedupeKey = `${obj.institution}|${obj.degree}|${obj.branch}|${obj.duration}`.toLowerCase();
+    if (!seen.has(dedupeKey)) {
+      seen.add(dedupeKey);
+      normalized.push(obj);
+    }
   }
-  if (Array.isArray(value)) {
-    return value
-      .map((entry) => {
-        if (typeof entry === 'string') return entry.trim();
-        if (entry && typeof entry === 'object') {
-          const parts = [entry.degree, entry.field, entry.institution, entry.year]
-            .map((p) => (p ? String(p).trim() : ''))
-            .filter(Boolean);
-          return parts.length > 0 ? parts.join(' - ') : '';
-        }
-        return '';
-      })
-      .filter(Boolean);
-  }
-  return [];
+
+  return normalized;
 }
 
 /**
@@ -624,6 +713,8 @@ module.exports = {
   getDefaultProfile,
   normalizeStringArray,
   normalizeEducation,
+  parseEducationLine,
+  formatEducationEntry,
   normalizeProjects,
   sanitizeProfileInput,
   getActiveProfile,

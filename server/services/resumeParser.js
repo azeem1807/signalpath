@@ -4,6 +4,7 @@ const {
   getActiveProfile,
   saveActiveProfile,
   normalizeStringArray,
+  normalizeEducation,
 } = require('./dataStore');
 
 const KNOWN_SKILLS = [
@@ -338,7 +339,7 @@ function extractEducation(lines, sections) {
     /\b(b\.?\s?tech|m\.?\s?tech|b\.?\s?e\.?|m\.?\s?e\.?|b\.?\s?sc|m\.?\s?sc|bca|mca|mba|ph\.?\s?d|bachelor|master|iit|nit|iiit|bits|university|institute of technology|college|cgpa|gpa)\b/i;
 
   const candidates = eduLines.length > 0 ? eduLines : lines.filter((l) => degreePattern.test(l));
-  const cleaned = [];
+  const rawLines = [];
   const seen = new Set();
 
   for (const line of candidates) {
@@ -348,12 +349,12 @@ function extractEducation(lines, sections) {
     const key = clean.toLowerCase();
     if (!seen.has(key)) {
       seen.add(key);
-      cleaned.push(clean);
+      rawLines.push(clean);
     }
-    if (cleaned.length >= 4) break;
+    if (rawLines.length >= 4) break;
   }
 
-  return cleaned;
+  return normalizeEducation(rawLines);
 }
 
 function matchKnownSkillsInText(text) {
@@ -655,7 +656,7 @@ async function parseAndSaveResume({ file, rawText, replace = false } = {}) {
     : {
         name: extracted.name || current.name || '',
         headline: extracted.headline || current.headline || '',
-        education: normalizeStringArray([...(current.education || []), ...extracted.education]),
+        education: normalizeEducation([...(current.education || []), ...extracted.education]),
         skills: normalizeStringArray([...(current.skills || []), ...extracted.skills]),
         projects: mergeProjects(current.projects || [], extracted.projects),
         interests: normalizeStringArray([...(current.interests || []), ...extracted.interests]),
