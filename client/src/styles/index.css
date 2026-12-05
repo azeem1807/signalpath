@@ -5,8 +5,10 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-:root {
+:root,
+html[data-theme="light"] {
   color-scheme: light;
+  --sp-bg: #F4F9F6;
   --sp-canvas: #F4F9F6;
   --sp-surface: #FFFFFF;
   --sp-surface-alt: #EDF7F1;
@@ -31,8 +33,10 @@
   --sp-shadow-hover: 0 12px 26px -8px rgb(5 150 105 / 0.16), 0 2px 6px -1px rgb(6 78 59 / 0.06);
 }
 
-html.dark {
+html.dark,
+html[data-theme="dark"] {
   color-scheme: dark;
+  --sp-bg: #06100D;
   --sp-canvas: #06100D;
   --sp-surface: #0C1A15;
   --sp-surface-alt: #12261F;
@@ -60,7 +64,7 @@ html.dark {
 @layer base {
   html,
   body {
-    background-color: var(--sp-canvas);
+    background-color: var(--sp-bg);
     color: var(--sp-text);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;

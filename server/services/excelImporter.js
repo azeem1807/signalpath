@@ -115,18 +115,19 @@ function parseSpreadsheetFile(file) {
   const foundersBySlug = new Map();
   let skippedRows = 0;
 
-  for (const rawRow of rows) {
+  rows.forEach((rawRow, rowIndex) => {
     const row = mapRowValues(rawRow);
     const startupName = row.startupName || '';
     const founderName = row.founderName || '';
 
     if (!startupName && !founderName) {
       skippedRows += 1;
-      continue;
+      return;
     }
 
     const effectiveStartupName = startupName || `${founderName} Venture`;
-    const startupSlug = slugify(effectiveStartupName) || `startup-${crypto.randomBytes(4).toString('hex')}`;
+    const startupSlug =
+      slugify(effectiveStartupName) || `startup-row-${rowIndex + 1}-${crypto.randomBytes(3).toString('hex')}`;
 
     const focusList = splitList(row.focus);
     const websiteUrl = normalizeUrlField(row.websiteUrl);
@@ -163,7 +164,12 @@ function parseSpreadsheetFile(file) {
     }
 
     if (founderName) {
-      const founderSlug = slugify(`${founderName}-${startupSlug}`) || `founder-${crypto.randomBytes(4).toString('hex')}`;
+      const baseFounderSlug =
+        slugify(`${founderName}-${startupSlug}`) || `founder-${crypto.randomBytes(3).toString('hex')}`;
+      const founderSlug = foundersBySlug.has(baseFounderSlug)
+        ? `${baseFounderSlug}-r${rowIndex + 1}`
+        : baseFounderSlug;
+
       const cleanEmail = String(row.email || '').trim().toLowerCase();
       let emailVerificationStatus = 'not_provided';
       if (cleanEmail) {
@@ -187,7 +193,7 @@ function parseSpreadsheetFile(file) {
         importSource: 'excel_import',
       });
     }
-  }
+  });
 
   return {
     startups: Array.from(startupsBySlug.values()),
@@ -201,12 +207,15 @@ function deterministicId(prefix, slug) {
 }
 
 /**
- * Parses and merges imported startups & founders into the active database
- * (MongoDB or localDb.json).
+ * Parses and saves imported startups & founders into the active database
+ * (MongoDB or localDb.json). Defaults to mode = "replace" so old sample/previous
+ * startup & founder records are replaced with the uploaded sheet.
  * @param {{ buffer: Buffer, originalname?: string }} file
+ * @param {{ mode?: 'replace' | 'merge' }} [options]
  * @returns {Promise<object>}
  */
-async function importExcelAndSave(file) {
+async function importExcelAndSave(file, options = {}) {
+  const mode = options && options.mode === 'merge' ? 'merge' : 'replace';
   const { startups, founders, skippedRows } = parseSpreadsheetFile(file);
 
   if (startups.length === 0 && founders.length === 0) {
@@ -218,6 +227,10 @@ async function importExcelAndSave(file) {
   const dbStatus = getDbStatus();
 
   if (dbStatus.mode === 'mongodb') {
+    if (mode === 'replace') {
+      await Promise.all([Founder.deleteMany({}), Startup.deleteMany({})]);
+    }
+
     const startupDocBySlug = new Map();
 
     for (const s of startups) {
@@ -249,6 +262,7 @@ async function importExcelAndSave(file) {
     ]);
 
     return {
+      mode,
       importedStartups: startups.length,
       importedFounders: founders.length,
       skippedRows,
@@ -260,8 +274,12 @@ async function importExcelAndSave(file) {
 
   const store = readLocalStore();
   const now = new Date().toISOString();
-  const startupMap = new Map((store.startups || []).map((s) => [s.slug, s]));
-  const founderMap = new Map((store.founders || []).map((f) => [f.slug, f]));
+  const startupMap = mode === 'replace'
+    ? new Map()
+    : new Map((store.startups || []).map((s) => [s.slug, s]));
+  const founderMap = mode === 'replace'
+    ? new Map()
+    : new Map((store.founders || []).map((f) => [f.slug, f]));
 
   for (const s of startups) {
     const prev = startupMap.get(s.slug);
@@ -296,6 +314,7 @@ async function importExcelAndSave(file) {
   });
 
   return {
+    mode,
     importedStartups: startups.length,
     importedFounders: founders.length,
     skippedRows,
@@ -309,4 +328,3 @@ module.exports = {
   parseSpreadsheetFile,
   importExcelAndSave,
 };
-

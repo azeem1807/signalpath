@@ -1,5 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Menu, Sparkles, Sun, Moon, Database } from 'lucide-react';
+import {
+  Menu,
+  PanelLeftOpen,
+  PanelLeftClose,
+  Sparkles,
+  Sun,
+  Moon,
+  Database,
+} from 'lucide-react';
 import {
   fetchHealth,
   fetchMatches,
@@ -14,6 +22,7 @@ import OutreachPage from './pages/OutreachPage';
 import ProfilePage from './pages/ProfilePage';
 
 const THEME_STORAGE_KEY = 'signalpath-theme';
+const SIDEBAR_STORAGE_KEY = 'signalpath-sidebar-open';
 
 function getInitialTheme() {
   try {
@@ -25,8 +34,20 @@ function getInitialTheme() {
   return 'light';
 }
 
+function getInitialSidebarOpen() {
+  try {
+    const saved = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
+    if (saved === 'true') return true;
+    if (saved === 'false') return false;
+  } catch {
+    // Ignore storage access issues
+  }
+  return true;
+}
+
 export default function App() {
   const [theme, setTheme] = useState(getInitialTheme);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(getInitialSidebarOpen);
   const [activeTab, setActiveTab] = useState('discover');
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -43,6 +64,7 @@ export default function App() {
   const [savedOutreach, setSavedOutreach] = useState([]);
   const [outreachRefreshKey, setOutreachRefreshKey] = useState(0);
 
+  // Single global theme source of truth persisted in localStorage
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', theme === 'dark');
@@ -54,8 +76,21 @@ export default function App() {
     }
   }, [theme]);
 
+  // Persist desktop sidebar open/collapsed state in localStorage
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(desktopSidebarOpen));
+    } catch {
+      // Ignore storage access issues
+    }
+  }, [desktopSidebarOpen]);
+
   const toggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
+
+  const toggleDesktopSidebar = () => {
+    setDesktopSidebarOpen((prev) => !prev);
   };
 
   const refreshSavedOutreach = useCallback(async () => {
@@ -152,6 +187,17 @@ export default function App() {
     setActiveTab(tabId);
   };
 
+  const handleMatchesLoaded = useCallback((list) => {
+    setFoundersList(list);
+    setSelectedFounderId((prev) => {
+      if (prev) return prev;
+      if (list && list.length > 0) {
+        return list[0].founder.slug || list[0].founder._id || '';
+      }
+      return '';
+    });
+  }, []);
+
   const activeNavMeta = NAV_ITEMS.find((item) => item.id === activeTab) || NAV_ITEMS[0];
   const isMongo = Boolean(dbConnected) || storageMode === 'mongodb';
 
@@ -184,12 +230,7 @@ export default function App() {
           onViewFounder={handleViewFounder}
           onDraftEmail={handleDraftEmail}
           onNavigateProfile={() => setActiveTab('profile')}
-          onMatchesLoaded={(list) => {
-            setFoundersList(list);
-            if (!selectedFounderId && list.length > 0) {
-              setSelectedFounderId(list[0].founder.slug || list[0].founder._id);
-            }
-          }}
+          onMatchesLoaded={handleMatchesLoaded}
         />
       );
     }
@@ -225,8 +266,11 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row">
-      {/* Normal Non-Sticky Desktop Sidebar + Mobile Drawer */}
+    <div
+      className="min-h-screen flex flex-col lg:flex-row"
+      style={{ backgroundColor: 'var(--sp-bg)', color: 'var(--sp-text)' }}
+    >
+      {/* Toggleable Sticky Desktop Sidebar + Mobile Drawer */}
       <Sidebar
         activeTab={activeTab}
         onSelectTab={handleSelectSidebarTab}
@@ -235,57 +279,107 @@ export default function App() {
         storageMode={storageMode}
         theme={theme}
         onToggleTheme={toggleTheme}
+        desktopOpen={desktopSidebarOpen}
+        onOpenDesktop={() => setDesktopSidebarOpen(true)}
+        onCloseDesktop={() => setDesktopSidebarOpen(false)}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
       />
 
-      {/* Mobile Top Bar (non-sticky) */}
-      <header
-        className="sp-border flex items-center justify-between border-b px-4 py-3 lg:hidden"
-        style={{ backgroundColor: 'var(--sp-surface)' }}
+      {/* Main Content Wrapper */}
+      <div
+        className="flex min-w-0 flex-1 flex-col"
+        style={{ backgroundColor: 'var(--sp-bg)' }}
       >
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setMobileOpen(true)}
-            aria-label="Open navigation menu"
-            className="sp-btn-secondary p-2"
-          >
-            <Menu className="h-5 w-5" />
-          </button>
-          <div className="flex items-center gap-2">
-            <span className="sp-brand-gradient flex h-7 w-7 items-center justify-center rounded-lg">
-              <Sparkles className="h-3.5 w-3.5" />
+        {/* Unified Top Bar (Desktop & Mobile, non-sticky) */}
+        <header
+          className="sp-border flex items-center justify-between gap-3 border-b px-4 py-3 sm:px-6 lg:px-8"
+          style={{ backgroundColor: 'var(--sp-surface)' }}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            {/* Mobile Drawer Toggle */}
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open navigation menu"
+              className="sp-btn-secondary p-2 lg:hidden"
+            >
+              <Menu className="h-4.5 w-4.5" />
+            </button>
+
+            {/* Desktop Sidebar Toggle */}
+            <button
+              type="button"
+              onClick={toggleDesktopSidebar}
+              aria-label={desktopSidebarOpen ? 'Hide sidebar' : 'Show sidebar'}
+              title={desktopSidebarOpen ? 'Hide sidebar' : 'Show sidebar'}
+              className="sp-btn-secondary hidden p-2 lg:inline-flex"
+            >
+              {desktopSidebarOpen ? (
+                <PanelLeftClose className="h-4.5 w-4.5" />
+              ) : (
+                <PanelLeftOpen className="h-4.5 w-4.5" />
+              )}
+            </button>
+
+            {/* Show compact brand mark in top bar when desktop sidebar is collapsed or on mobile */}
+            <div
+              className={`flex items-center gap-2 ${
+                desktopSidebarOpen ? 'lg:hidden' : 'flex'
+              }`}
+            >
+              <span className="sp-brand-gradient flex h-7 w-7 items-center justify-center rounded-lg">
+                <Sparkles className="h-3.5 w-3.5" />
+              </span>
+              <span className="sp-text text-sm font-semibold">SignalPath</span>
+              <span className="sp-text-muted hidden sm:inline">/</span>
+            </div>
+
+            <span className="sp-text-secondary truncate text-sm font-medium">
+              {activeNavMeta.label}
             </span>
-            <span className="sp-text text-sm font-semibold">SignalPath</span>
           </div>
-        </div>
 
-        <div className="flex items-center gap-2">
-          <span className="sp-text-muted text-xs font-medium">{activeNavMeta.label}</span>
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label="Toggle theme"
-            className="sp-btn-secondary p-1.5"
-          >
-            {theme === 'dark' ? (
-              <Moon className="h-4 w-4 text-emerald-400" />
-            ) : (
-              <Sun className="h-4 w-4 text-emerald-600" />
+          <div className="flex items-center gap-2">
+            {storageMode && (
+              <span
+                className={`hidden items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[11px] font-medium sm:inline-flex ${
+                  isMongo ? 'sp-badge-positive' : 'sp-badge-warning'
+                }`}
+              >
+                <Database className="h-3 w-3" />
+                {isMongo ? 'MongoDB' : 'JSON Fallback'}
+              </span>
             )}
-          </button>
-        </div>
-      </header>
 
-      {/* Main Content Area (natural document flow, no fixed/pl-64 offset) */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label="Toggle light or dark theme"
+              className="sp-btn-secondary px-2.5 py-1.5 text-xs"
+            >
+              {theme === 'dark' ? (
+                <>
+                  <Moon className="h-4 w-4 text-emerald-400" />
+                  <span className="hidden sm:inline">Dark</span>
+                </>
+              ) : (
+                <>
+                  <Sun className="h-4 w-4 text-emerald-600" />
+                  <span className="hidden sm:inline">Light</span>
+                </>
+              )}
+            </button>
+          </div>
+        </header>
+
+        {/* Full-Width Responsive Content Container */}
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           {renderMainContent()}
         </main>
 
         {/* Footer with Storage / MongoDB Connection Clarity */}
-        <footer className="sp-border mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 border-t px-4 py-4 text-xs sm:px-6 lg:px-8">
+        <footer className="sp-border mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 border-t px-4 py-4 text-xs sm:px-6 lg:px-8">
           <span className="sp-text-muted">
             SignalPath · Safe Test Outreach Workspace (Zero Paid APIs)
           </span>
@@ -296,7 +390,9 @@ export default function App() {
               }`}
             >
               <Database className="h-3 w-3" />
-              {isMongo ? 'dbConnected: true (mongodb)' : `dbConnected: false (${storageMode} fallback)`}
+              {isMongo
+                ? 'dbConnected: true (mongodb)'
+                : `dbConnected: false (${storageMode} fallback)`}
             </span>
           )}
         </footer>
