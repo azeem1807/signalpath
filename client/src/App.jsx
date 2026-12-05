@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Menu, Sparkles, Send } from 'lucide-react';
+import { Menu, Sparkles } from 'lucide-react';
 import {
   fetchHealth,
   fetchMatches,
@@ -7,13 +7,10 @@ import {
   fetchProfile,
 } from './api/client';
 import Sidebar, { NAV_ITEMS } from './components/Sidebar';
-import {
-  EmptyState,
-  ErrorBanner,
-  LoadingPanel,
-} from './components/StateViews';
+import { ErrorBanner } from './components/StateViews';
 import DiscoveryPage from './pages/DiscoveryPage';
 import FounderDetailPage from './pages/FounderDetailPage';
+import OutreachPage from './pages/OutreachPage';
 import ProfilePage from './pages/ProfilePage';
 
 export default function App() {
@@ -27,28 +24,45 @@ export default function App() {
 
   const [selectedFounderId, setSelectedFounderId] = useState('');
   const [autoDraftSignal, setAutoDraftSignal] = useState(false);
+  const [activeDraft, setActiveDraft] = useState(null);
   const [foundersList, setFoundersList] = useState([]);
+  const [savedOutreach, setSavedOutreach] = useState([]);
   const [outreachRefreshKey, setOutreachRefreshKey] = useState(0);
 
-  const [outreachState, setOutreachState] = useState({ loading: false, error: '', data: [] });
+  const refreshSavedOutreach = useCallback(async () => {
+    try {
+      const res = await fetchOutreach();
+      setSavedOutreach(res.records || []);
+    } catch {
+      // Non-fatal background sync for draft pre-loading
+    }
+  }, []);
 
   const loadCoreData = useCallback(async () => {
     setProfileLoading(true);
     setProfileError('');
     try {
-      const [profileData, healthData, matchesRes] = await Promise.all([
+      const [profileData, healthData, matchesRes, outreachRes] = await Promise.all([
         fetchProfile(),
         fetchHealth().catch(() => null),
         fetchMatches().catch(() => null),
+        fetchOutreach().catch(() => null),
       ]);
+
       setProfile(profileData);
       setStorageMode((healthData && healthData.storageMode) || profileData.storageMode || '');
 
       if (matchesRes && Array.isArray(matchesRes.matches)) {
         setFoundersList(matchesRes.matches);
         if (matchesRes.matches.length > 0) {
-          setSelectedFounderId((prev) => prev || matchesRes.matches[0].founder.slug || matchesRes.matches[0].founder._id);
+          setSelectedFounderId(
+            (prev) => prev || matchesRes.matches[0].founder.slug || matchesRes.matches[0].founder._id
+          );
         }
+      }
+
+      if (outreachRes && Array.isArray(outreachRes.records)) {
+        setSavedOutreach(outreachRes.records);
       }
     } catch (err) {
       setProfileError(err.message || 'Failed to connect to SignalPath server.');
@@ -61,44 +75,48 @@ export default function App() {
     loadCoreData();
   }, [loadCoreData]);
 
-  const loadOutreachPreview = useCallback(async () => {
-    setOutreachState((prev) => ({ ...prev, loading: true, error: '' }));
-    try {
-      const res = await fetchOutreach();
-      setOutreachState({ loading: false, error: '', data: res.records || [] });
-    } catch (err) {
-      setOutreachState({
-        loading: false,
-        error: err.message || 'Failed to load outreach records.',
-        data: [],
-      });
-    }
-  }, []);
+  const handleOutreachChanged = useCallback(() => {
+    setOutreachRefreshKey((k) => k + 1);
+    refreshSavedOutreach();
+  }, [refreshSavedOutreach]);
 
-  useEffect(() => {
-    if (activeTab === 'outreach') {
-      loadOutreachPreview();
-    }
-  }, [activeTab, loadOutreachPreview, outreachRefreshKey]);
-
-  const handleOpenFounder = (founderId, shouldAutoDraft = false) => {
+  const handleViewFounder = (founderId) => {
     setSelectedFounderId(founderId);
-    setAutoDraftSignal(shouldAutoDraft);
+    setActiveDraft(null);
+    setAutoDraftSignal(false);
+    setActiveTab('founder');
+  };
+
+  const handleDraftEmail = (founderId) => {
+    const existing = savedOutreach.find(
+      (r) =>
+        (r.founderSlug && r.founderSlug === founderId) ||
+        (r.founderId && String(r.founderId) === String(founderId))
+    );
+    setSelectedFounderId(founderId);
+    setActiveDraft(existing || null);
+    setAutoDraftSignal(true);
+    setActiveTab('founder');
+  };
+
+  const handleOpenOutreachRecord = (record) => {
+    const targetFounderId = record.founderSlug || record.founderId;
+    if (!targetFounderId) return;
+    setSelectedFounderId(targetFounderId);
+    setActiveDraft(record);
+    setAutoDraftSignal(true);
     setActiveTab('founder');
   };
 
   const handleSelectSidebarTab = (tabId) => {
     if (tabId === 'founder') {
       setAutoDraftSignal(false);
+      setActiveDraft(null);
       if (!selectedFounderId && foundersList.length > 0) {
         setSelectedFounderId(foundersList[0].founder.slug || foundersList[0].founder._id);
       }
     }
     setActiveTab(tabId);
-  };
-
-  const handleOutreachSaved = () => {
-    setOutreachRefreshKey((k) => k + 1);
   };
 
   const activeNavMeta = NAV_ITEMS.find((item) => item.id === activeTab) || NAV_ITEMS[0];
@@ -129,8 +147,8 @@ export default function App() {
         <DiscoveryPage
           profile={profile || {}}
           outreachRefreshKey={outreachRefreshKey}
-          onViewFounder={(id) => handleOpenFounder(id, false)}
-          onDraftEmail={(id) => handleOpenFounder(id, true)}
+          onViewFounder={handleViewFounder}
+          onDraftEmail={handleDraftEmail}
           onNavigateProfile={() => setActiveTab('profile')}
           onMatchesLoaded={(list) => {
             setFoundersList(list);
@@ -149,75 +167,26 @@ export default function App() {
           foundersList={foundersList}
           profile={profile || {}}
           autoDraft={autoDraftSignal}
+          initialDraft={activeDraft}
           onSelectFounder={(id) => {
             setAutoDraftSignal(false);
+            setActiveDraft(null);
             setSelectedFounderId(id);
           }}
           onBackToDiscover={() => setActiveTab('discover')}
-          onOutreachSaved={handleOutreachSaved}
+          onOutreachSaved={handleOutreachChanged}
         />
       );
     }
 
-    // Outreach Tracker view
     return (
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[#0F172A]">
-            Outreach Tracker
-          </h1>
-          <p className="mt-1 text-sm text-[#475569]">
-            Track drafted, test-sent, and active founder outreach records.
-          </p>
-        </div>
-
-        {outreachState.error && (
-          <ErrorBanner
-            title="Could not load outreach records"
-            message={outreachState.error}
-            onRetry={loadOutreachPreview}
-          />
-        )}
-
-        {outreachState.loading ? (
-          <LoadingPanel lines={4} />
-        ) : outreachState.data.length === 0 ? (
-          <EmptyState
-            icon={Send}
-            badge="0 records"
-            title="No outreach records yet"
-            description="Generate a fact-grounded cold email from a founder profile or save a draft to begin tracking."
-            actionLabel="Explore Matches"
-            onAction={() => setActiveTab('discover')}
-          />
-        ) : (
-          <div className="space-y-3">
-            {outreachState.data.map((rec) => (
-              <div
-                key={rec._id}
-                className="sp-card flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div>
-                  <h3 className="text-sm font-semibold text-[#0F172A]">{rec.subject}</h3>
-                  <p className="text-xs text-[#475569]">
-                    {rec.founderName} ({rec.startupName})
-                    {rec.testSentTo ? ` · Test sent to ${rec.testSentTo}` : ''}
-                  </p>
-                </div>
-                <span
-                  className={`self-start rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium sm:self-center ${
-                    rec.status === 'test_sent' || rec.status === 'replied'
-                      ? 'sp-badge-positive'
-                      : 'sp-badge-warning'
-                  }`}
-                >
-                  {rec.status}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      <OutreachPage
+        foundersList={foundersList}
+        refreshKey={outreachRefreshKey}
+        onOpenDraft={handleOpenOutreachRecord}
+        onNavigateDiscover={() => setActiveTab('discover')}
+        onOutreachChanged={handleOutreachChanged}
+      />
     );
   };
 

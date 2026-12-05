@@ -399,6 +399,7 @@ function sanitizeOutreachPayload(payload = {}, isUpdate = false) {
     'founderSlug',
     'startupName',
     'founderName',
+    'founderRole',
     'recipientEmail',
     'testSentTo',
     'testRedirectEmail',
@@ -440,7 +441,8 @@ function sanitizeOutreachPayload(payload = {}, isUpdate = false) {
       }));
   }
   if (payload.status !== undefined) {
-    const st = String(payload.status).trim().toLowerCase();
+    let st = String(payload.status).trim().toLowerCase();
+    if (st === 'drafted') st = 'draft';
     if (OUTREACH_STATUSES.includes(st)) {
       out.status = st;
     } else {
@@ -464,7 +466,9 @@ function sanitizeOutreachPayload(payload = {}, isUpdate = false) {
  */
 async function listOutreach({ status } = {}) {
   const dbStatus = getDbStatus();
-  const normalizedStatus = status ? String(status).trim().toLowerCase() : '';
+  let normalizedStatus = status ? String(status).trim().toLowerCase() : '';
+  if (normalizedStatus === 'all') normalizedStatus = '';
+  if (normalizedStatus === 'drafted') normalizedStatus = 'draft';
 
   if (dbStatus.mode === 'mongodb') {
     const allRecords = await OutreachRecord.find().sort({ updatedAt: -1 }).lean();
@@ -521,6 +525,7 @@ async function createOutreach(payload = {}) {
     founderSlug: '',
     startupName: '',
     founderName: '',
+    founderRole: '',
     recipientEmail: '',
     testSentTo: '',
     testRedirectEmail: '',

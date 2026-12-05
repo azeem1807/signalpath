@@ -55,6 +55,7 @@ router.post('/', async (req, res) => {
         payload.founderId = founder._id || null;
         payload.founderSlug = payload.founderSlug || founder.slug || '';
         payload.founderName = payload.founderName || founder.name || '';
+        payload.founderRole = payload.founderRole || founder.role || '';
         payload.recipientEmail = payload.recipientEmail || founder.email || '';
         if (startup) {
           payload.startupId = startup._id || null;

@@ -17,6 +17,7 @@ const OutreachRecordSchema = new mongoose.Schema(
     founderSlug: { type: String, default: '', trim: true, lowercase: true },
     startupName: { type: String, default: '', trim: true },
     founderName: { type: String, default: '', trim: true },
+    founderRole: { type: String, default: '', trim: true },
     recipientEmail: { type: String, default: '', trim: true, lowercase: true },
     testSentTo: { type: String, default: '', trim: true, lowercase: true },
     testRedirectEmail: { type: String, default: '', trim: true, lowercase: true },

@@ -117,6 +117,7 @@ router.post('/test-send', async (req, res) => {
       founderSlug: (founder && founder.slug) || '',
       startupName: (startup && startup.name) || (founder && founder.startupName) || '',
       founderName: (founder && founder.name) || '',
+      founderRole: (founder && founder.role) || '',
       recipientEmail: (founder && founder.email) || delivery.deliveredTo,
       testSentTo: delivery.deliveredTo,
       testRedirectEmail: delivery.deliveredTo,
