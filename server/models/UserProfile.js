@@ -12,11 +12,14 @@ const ProjectSchema = new mongoose.Schema(
 
 const UserProfileSchema = new mongoose.Schema(
   {
-    name: { type: String, required: true, trim: true },
+    name: { type: String, default: '', trim: true },
     email: { type: String, default: '', trim: true, lowercase: true },
+    testRecipientEmail: { type: String, default: '', trim: true, lowercase: true },
     headline: { type: String, default: '', trim: true },
     bio: { type: String, default: '', trim: true },
+    education: { type: mongoose.Schema.Types.Mixed, default: [] },
     skills: { type: [String], default: [] },
+    interests: { type: [String], default: [] },
     targetRoles: { type: [String], default: [] },
     preferredCategories: { type: [String], default: [] },
     preferredLocations: { type: [String], default: [] },

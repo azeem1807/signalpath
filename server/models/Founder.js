@@ -3,6 +3,8 @@ const mongoose = require('mongoose');
 const FounderSchema = new mongoose.Schema(
   {
     slug: { type: String, required: true, unique: true, trim: true, lowercase: true },
+    key: { type: String, default: '', trim: true, lowercase: true },
+    founderKey: { type: String, default: '', trim: true, lowercase: true },
     name: { type: String, required: true, trim: true },
     role: { type: String, required: true, trim: true },
     startupId: { type: mongoose.Schema.Types.ObjectId, ref: 'Startup', default: null },
